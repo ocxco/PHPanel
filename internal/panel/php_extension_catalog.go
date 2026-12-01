@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
@@ -23,27 +22,33 @@ func extensionSeed() []PHPExtensionArtifact {
 }
 
 type PHPOnlineExtensions struct {
-	Version   string                 `json:"version"`
-	Build     string                 `json:"build"`
-	ZendBuild string                 `json:"zendBuild"`
-	Items     []PHPExtensionArtifact `json:"items"`
-	UpdatedAt string                 `json:"updatedAt"`
-	Warnings  []string               `json:"warnings"`
+	Query          string                  `json:"query"`
+	ReleaseChannel string                  `json:"releaseChannel"`
+	Extension      *PHPOnlineExtensionInfo `json:"extension,omitempty"`
+	Version        string                  `json:"version"`
+	Build          string                  `json:"build"`
+	ZendBuild      string                  `json:"zendBuild"`
+	Items          []PHPExtensionArtifact  `json:"items"`
+	UpdatedAt      string                  `json:"updatedAt"`
+	Warnings       []string                `json:"warnings"`
 }
 
-var peclVersionPattern = regexp.MustCompile(`href="([0-9]+\.[0-9]+\.[0-9]+)/"`)
-var peclExtensionPattern = regexp.MustCompile(`^php_(redis|apcu|xdebug)-([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+\.[0-9]+)-(nts|ts)-(vc[0-9]+|vs[0-9]+)-(x64|x86)\.zip$`)
-var peclHrefPattern = regexp.MustCompile(`href="([^"/]+\.zip)"`)
+var peclVersionPattern = regexp.MustCompile(`href=["'](` + phpExtensionVersionExpression + `)/["']`)
+var peclExtensionPattern = regexp.MustCompile(`^php_([a-z][a-z0-9_]*)-(` + phpExtensionVersionExpression + `)-([0-9]+\.[0-9]+)-(nts|ts)-(vc[0-9]+|vs[0-9]+)-(x64|x86)\.zip$`)
+var peclHrefPattern = regexp.MustCompile(`href=["']([^"'/]+\.zip)["']`)
 var xdebugLinkPattern = regexp.MustCompile(`<a\s+title="SHA256:(?:&nbsp;|\s)*([a-fA-F0-9]{64})"\s+href=['"](/files/[^'"]+\.dll)['"]`)
-var xdebugFilePattern = regexp.MustCompile(`^php_xdebug-([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+\.[0-9]+)-(nts|ts)-(vs[0-9]+|vc[0-9]+)-x86_64\.dll$`)
+var xdebugFilePattern = regexp.MustCompile(`^php_xdebug-(` + phpExtensionVersionExpression + `)-([0-9]+\.[0-9]+)-(nts|ts)-(vs[0-9]+|vc[0-9]+)-x86_64\.dll$`)
 
 func peclExtensionArtifacts(body []byte, name, version string) []PHPExtensionArtifact {
 	out := []PHPExtensionArtifact{}
+	if !validPHPExtensionName(name) || !phpExtensionVersionPattern.MatchString(version) {
+		return out
+	}
 	seen := map[string]bool{}
 	for _, href := range peclHrefPattern.FindAllStringSubmatch(string(body), 300) {
 		file := href[1]
 		parts := peclExtensionPattern.FindStringSubmatch(file)
-		if len(parts) == 0 || parts[1] != name || parts[2] != version || seen[file] {
+		if len(parts) == 0 || parts[1] != name || !strings.EqualFold(parts[2], version) || seen[file] {
 			continue
 		}
 		seen[file] = true
@@ -51,11 +56,8 @@ func peclExtensionArtifacts(body []byte, name, version string) []PHPExtensionArt
 		if parts[6] == "x86" {
 			bits = 32
 		}
-		kind := "extension"
-		if name == "xdebug" {
-			kind = "zend"
-		}
-		a := PHPExtensionArtifact{Name: name, Version: version, PHPBranch: parts[3], ThreadSafe: parts[4] == "ts", Bits: bits, Compiler: parts[5], Kind: kind, Format: "zip", Publisher: "PHP Windows / PECL", Verification: "PHP 官方 HTTPS 来源；安装后记录 SHA-256", Sources: []Source{{Name: "PHP Windows 官方", URL: "https://downloads.php.net/~windows/pecl/releases/" + name + "/" + version + "/" + file}}}
+		kind := phpExtensionInfo(name).Kind
+		a := PHPExtensionArtifact{Name: name, Version: parts[2], ReleaseChannel: phpExtensionReleaseChannel(parts[2]), PHPBranch: parts[3], ThreadSafe: parts[4] == "ts", Bits: bits, Compiler: parts[5], Kind: kind, Format: "zip", Publisher: "PHP Windows / PECL", Verification: "PHP 官方 HTTPS 来源；安装后记录 SHA-256", Sources: []Source{{Name: "PHP Windows 官方", URL: "https://downloads.php.net/~windows/pecl/releases/" + name + "/" + version + "/" + file}}}
 		a.ID = extensionArtifactID(a)
 		out = append(out, a)
 	}
@@ -69,7 +71,7 @@ func xdebugExtensionArtifacts(body []byte) []PHPExtensionArtifact {
 		if len(parts) == 0 {
 			continue
 		}
-		a := PHPExtensionArtifact{Name: "xdebug", Version: parts[1], PHPBranch: parts[2], ThreadSafe: parts[3] == "ts", Bits: 64, Compiler: parts[4], Kind: "zend", Format: "dll", Publisher: "Xdebug 官方", SHA256: strings.ToLower(link[1]), Verification: "Xdebug 官方发布 SHA-256", Sources: []Source{{Name: "Xdebug 官方", URL: "https://xdebug.org" + link[2]}}}
+		a := PHPExtensionArtifact{Name: "xdebug", Version: parts[1], ReleaseChannel: phpExtensionReleaseChannel(parts[1]), PHPBranch: parts[2], ThreadSafe: parts[3] == "ts", Bits: 64, Compiler: parts[4], Kind: "zend", Format: "dll", Publisher: "Xdebug 官方", SHA256: strings.ToLower(link[1]), Verification: "Xdebug 官方发布 SHA-256", Sources: []Source{{Name: "Xdebug 官方", URL: "https://xdebug.org" + link[2]}}}
 		a.ID = extensionArtifactID(a)
 		if !seen[a.ID] {
 			out = append(out, a)
@@ -78,97 +80,27 @@ func xdebugExtensionArtifacts(body []byte) []PHPExtensionArtifact {
 	}
 	return out
 }
-func fetchPHPOnlineCatalog(ctx context.Context, client *http.Client, build PHPProbe) ([]PHPExtensionArtifact, []string) {
-	type result struct {
-		items   []PHPExtensionArtifact
-		warning string
-	}
-	results := make(chan result, 3)
-	for _, name := range []string{"redis", "apcu", "xdebug"} {
-		go func(name string) {
-			if name == "xdebug" {
-				body, err := catalogueBody(ctx, client, "https://xdebug.org/download", 2<<20)
-				if err == nil {
-					items := xdebugExtensionArtifacts(body)
-					compatible := false
-					for _, a := range items {
-						if extensionCompatible(a, build) {
-							compatible = true
-						}
-					}
-					if compatible {
-						results <- result{items: items}
-						return
-					}
-				}
-			}
-			root := "https://downloads.php.net/~windows/pecl/releases/" + name + "/"
-			body, err := catalogueBody(ctx, client, root, 2<<20)
-			if err != nil {
-				results <- result{warning: name + " 目录更新失败：" + err.Error()}
-				return
-			}
-			versions := []string{}
-			seen := map[string]bool{}
-			for _, match := range peclVersionPattern.FindAllStringSubmatch(string(body), 300) {
-				if !seen[match[1]] {
-					versions = append(versions, match[1])
-					seen[match[1]] = true
-				}
-			}
-			sort.Slice(versions, func(i, j int) bool { return versionLess(versions[j], versions[i]) })
-			if len(versions) > 4 {
-				versions = versions[:4]
-			}
-			// PHP 7.4's last supported Xdebug branch remains available upstream.
-			if name == "xdebug" && phpBranch(build.Version) == "7.4" {
-				for _, match := range peclVersionPattern.FindAllStringSubmatch(string(body), 300) {
-					if strings.HasPrefix(match[1], "3.1.") {
-						versions = append(versions, match[1])
-					}
-				}
-				sort.Slice(versions, func(i, j int) bool { return versionLess(versions[j], versions[i]) })
-			}
-			items := []PHPExtensionArtifact{}
-			var lastErr error
-			for _, version := range versions {
-				page, err := catalogueBody(ctx, client, root+version+"/", 2<<20)
-				if err != nil {
-					lastErr = err
-					continue
-				}
-				candidates := peclExtensionArtifacts(page, name, version)
-				matched := false
-				for _, a := range candidates {
-					if extensionCompatible(a, build) {
-						matched = true
-					}
-				}
-				items = append(items, candidates...)
-				if matched {
-					break
-				}
-			}
-			warning := ""
-			if len(items) == 0 && lastErr != nil {
-				warning = name + " 目录更新失败：" + lastErr.Error()
-			}
-			results <- result{items, warning}
-		}(name)
-	}
-	items := []PHPExtensionArtifact{}
-	warnings := []string{}
-	for n := 0; n < 3; n++ {
-		r := <-results
-		items = append(items, r.items...)
-		if r.warning != "" {
-			warnings = append(warnings, r.warning)
-		}
-	}
-	return items, warnings
+func (m *Manager) GetPHPOnlineExtensions(key string, refresh bool) (PHPOnlineExtensions, error) {
+	return m.phpOnlineExtensions(key, "", "stable", refresh)
 }
 
-func (m *Manager) GetPHPOnlineExtensions(key string, refresh bool) (PHPOnlineExtensions, error) {
+func (m *Manager) SearchPHPOnlineExtensions(key, query string, refresh bool) (PHPOnlineExtensions, error) {
+	return m.SearchPHPOnlineExtensionsByChannel(key, query, "stable", refresh)
+}
+
+func (m *Manager) SearchPHPOnlineExtensionsByChannel(key, query, channel string, refresh bool) (PHPOnlineExtensions, error) {
+	channel, err := normalizePHPExtensionChannel(channel)
+	if err != nil {
+		return PHPOnlineExtensions{}, err
+	}
+	name, err := normalizePHPExtensionQuery(query)
+	if err != nil {
+		return PHPOnlineExtensions{}, err
+	}
+	return m.phpOnlineExtensions(key, name, channel, refresh)
+}
+
+func (m *Manager) phpOnlineExtensions(key, name, channel string, refresh bool) (PHPOnlineExtensions, error) {
 	i, p, release, err := m.reservePHPOperation(key)
 	if err != nil {
 		return PHPOnlineExtensions{}, err
@@ -179,11 +111,24 @@ func (m *Manager) GetPHPOnlineExtensions(key string, refresh bool) (PHPOnlineExt
 		return PHPOnlineExtensions{}, err
 	}
 	buildKey := extensionBuildKey(base)
+	state := m.Snapshot()
+	if name != "" {
+		buildKey += "/" + name
+		if channel != "stable" {
+			buildKey += "/" + channel
+		}
+		updated, parseErr := time.Parse(time.RFC3339, state.ExtensionCatalogUpdated[buildKey])
+		hours := state.Settings.CatalogUpdateHours
+		if hours <= 0 {
+			hours = 6
+		}
+		refresh = refresh || parseErr != nil || state.Settings.CatalogAutoUpdate && time.Since(updated) > time.Duration(hours)*time.Hour
+	}
 	warnings := []string{}
 	if refresh {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		m.mu.Lock()
-		if m.closing || m.extensionRefresh[buildKey] != nil {
+		if m.closing || m.extensionRefresh[buildKey] != nil || len(m.extensionRefresh) >= 4 {
 			m.mu.Unlock()
 			cancel()
 			return PHPOnlineExtensions{}, fmt.Errorf("扩展目录正在刷新或应用正在退出")
@@ -194,15 +139,21 @@ func (m *Manager) GetPHPOnlineExtensions(key string, refresh bool) (PHPOnlineExt
 		defer func() { cancel(); m.mu.Lock(); delete(m.extensionRefresh, buildKey); m.mu.Unlock(); m.wg.Done() }()
 		client := m.httpClient()
 		defer client.CloseIdleConnections()
-		fetcher := m.extensionCatalogFetcher
-		if fetcher == nil {
-			fetcher = fetchPHPOnlineCatalog
+		var items []PHPExtensionArtifact
+		if name != "" {
+			fetcher := m.extensionSearchFetcher
+			if fetcher == nil {
+				fetcher = fetchPHPOnlineExtensionByChannel
+			}
+			items, warnings = fetcher(ctx, client, base, name, channel)
+		} else if m.extensionCatalogFetcher != nil {
+			items, warnings = m.extensionCatalogFetcher(ctx, client, base)
+		} else {
+			items, warnings = fetchPHPOnlineCatalog(ctx, client, base, extensionCatalogNames(state.ExtensionArtifacts)...)
 		}
-		items, notices := fetcher(ctx, client, base)
-		warnings = notices
 		if err = m.change(func(s *State) error {
 			mergeExtensionArtifacts(s, items)
-			if len(warnings) == 0 && len(items) > 0 {
+			if len(warnings) == 0 {
 				s.ExtensionCatalogUpdated[buildKey] = timestamp()
 			}
 			return nil
@@ -210,10 +161,11 @@ func (m *Manager) GetPHPOnlineExtensions(key string, refresh bool) (PHPOnlineExt
 			return PHPOnlineExtensions{}, err
 		}
 	}
-	state := m.Snapshot()
+	state = m.Snapshot()
 	items := []PHPExtensionArtifact{}
 	for _, a := range state.ExtensionArtifacts {
-		if extensionCompatible(a, base) {
+		if (name == "" || a.Name == name) && extensionCompatible(a, base) && phpExtensionMatchesChannel(a.Version, channel) {
+			a.ReleaseChannel = phpExtensionReleaseChannel(a.Version)
 			items = append(items, a)
 		}
 	}
@@ -222,11 +174,16 @@ func (m *Manager) GetPHPOnlineExtensions(key string, refresh bool) (PHPOnlineExt
 			return items[a].Name < items[b].Name
 		}
 		if items[a].Version != items[b].Version {
-			return versionLess(items[b].Version, items[a].Version)
+			return phpExtensionVersionLess(items[b].Version, items[a].Version)
 		}
 		return items[a].Format == "dll" && items[b].Format != "dll"
 	})
-	return PHPOnlineExtensions{Version: base.Version, Build: base.Build, ZendBuild: base.ZendBuild, Items: items, Warnings: warnings, UpdatedAt: state.ExtensionCatalogUpdated[buildKey]}, nil
+	report := PHPOnlineExtensions{Query: name, ReleaseChannel: channel, Version: base.Version, Build: base.Build, ZendBuild: base.ZendBuild, Items: items, Warnings: warnings, UpdatedAt: state.ExtensionCatalogUpdated[buildKey]}
+	if name != "" {
+		info := phpExtensionInfo(name)
+		report.Extension = &info
+	}
+	return report, nil
 }
 func trustedExtensionSource(address string) bool {
 	u, err := url.Parse(address)
@@ -234,9 +191,31 @@ func trustedExtensionSource(address string) bool {
 		return false
 	}
 	if u.Host == "downloads.php.net" {
-		return strings.HasPrefix(u.Path, "/~windows/pecl/releases/") && peclExtensionPattern.MatchString(u.Path[strings.LastIndex(u.Path, "/")+1:])
+		const root = "/~windows/pecl/releases/"
+		if !strings.HasPrefix(u.Path, root) || u.RawPath != "" {
+			return false
+		}
+		parts := strings.Split(strings.TrimPrefix(u.Path, root), "/")
+		if len(parts) != 3 || !validPHPExtensionName(parts[0]) || !phpExtensionVersionPattern.MatchString(parts[1]) {
+			return false
+		}
+		file := peclExtensionPattern.FindStringSubmatch(parts[2])
+		return len(file) != 0 && file[1] == parts[0] && strings.EqualFold(file[2], parts[1])
 	}
 	return u.Host == "xdebug.org" && strings.HasPrefix(u.Path, "/files/") && xdebugFilePattern.MatchString(strings.TrimPrefix(u.Path, "/files/"))
+}
+
+func trustedExtensionArtifactSource(address string, artifact PHPExtensionArtifact) bool {
+	if !trustedExtensionSource(address) {
+		return false
+	}
+	u, _ := url.Parse(address)
+	if u.Host == "downloads.php.net" {
+		parts := peclExtensionPattern.FindStringSubmatch(u.Path[strings.LastIndex(u.Path, "/")+1:])
+		return artifact.Name == parts[1] && strings.EqualFold(artifact.Version, parts[2]) && artifact.PHPBranch == parts[3] && artifact.ThreadSafe == (parts[4] == "ts") && artifact.Compiler == parts[5] && artifact.Bits == map[string]int{"x64": 64, "x86": 32}[parts[6]] && artifact.Format == "zip"
+	}
+	parts := xdebugFilePattern.FindStringSubmatch(strings.TrimPrefix(u.Path, "/files/"))
+	return artifact.Name == "xdebug" && strings.EqualFold(artifact.Version, parts[1]) && artifact.PHPBranch == parts[2] && artifact.ThreadSafe == (parts[3] == "ts") && artifact.Compiler == parts[4] && artifact.Bits == 64 && artifact.Format == "dll"
 }
 func (m *Manager) AddPHPExtensionMirror(artifactID, name, address, hash string) error {
 	if !validLabel(name) || !validCatalogURL(address) {

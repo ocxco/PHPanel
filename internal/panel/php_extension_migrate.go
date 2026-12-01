@@ -190,7 +190,7 @@ func (m *Manager) migrateFlatExtensions() error {
 		if samePHPPath(old.RelativeDLL, flat) {
 			continue
 		}
-		if old.Name != "redis" && old.Name != "apcu" && old.Name != "xdebug" {
+		if !validPHPExtensionName(old.Name) {
 			return fmt.Errorf("扩展迁移名称无效")
 		}
 		oldPath, err := installedExtensionDLL(p, old)
@@ -304,7 +304,7 @@ func (m *Manager) migrateFlatExtensions() error {
 	})
 }
 func validFlatMigration(j extensionLayoutMigration, p InstalledPackage) bool {
-	if filepath.Base(p.ID) != p.ID || strings.ContainsAny(p.ID, "/\\:") || (j.After.Name != "redis" && j.After.Name != "apcu" && j.After.Name != "xdebug") {
+	if filepath.Base(p.ID) != p.ID || strings.ContainsAny(p.ID, "/\\:") || !validPHPExtensionName(j.After.Name) {
 		return false
 	}
 	if j.Before.PackageID != p.ID || j.Before.Name != j.After.Name || !samePHPPath(j.After.RelativeDLL, flatExtensionRelativeDLL(p, j.After.Name)) {

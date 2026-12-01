@@ -1,0 +1,21 @@
+{
+  "redis": {
+    "title": "Redis",
+    "description": "PHP Redis 客户端，连接已有 Redis 服务。"
+  },
+  "apcu": {
+    "title": "APCu",
+    "description": "缓存应用数据，减少重复计算和数据库读取。"
+  },
+  "xdebug": {
+    "title": "Xdebug",
+    "description": "断点调试、错误追踪与性能分析。",
+    "kind": "zend",
+    "provider": "xdebug"
+  },
+  "swoole": {
+    "title": "Swoole",
+    "description": "协程与高性能网络引擎，支持协程 HTTP 服务及客户端。",
+    "warning": "Windows 原生版支持部分 API；传统 Server、Http\\Server、WebSocket\\Server 及 Process 等功能不可用。依赖这些功能的项目请使用 WSL2、Docker 或 Linux 环境。"
+  }
+}

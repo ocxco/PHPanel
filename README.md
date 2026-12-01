@@ -9,7 +9,7 @@ Windows 本地开发环境管理工具，使用 Wails、React、TypeScript 和 G
 - 独立服务实例、配置、日志和数据。PHP/MySQL/Redis 每个已安装版本同时只能运行一个实例；Nginx 所有版本合计只能运行一个实例。
 - PHP、Redis、MySQL 等实例停止后可修改端口，保存后由用户手动启动。PHP 端口变更同步修改引用它的站点 FastCGI 地址，并检查及应用 Nginx 配置。
 - 网站创建、编辑、删除，支持通用 PHP、Laravel、ThinkPHP、WordPress 和静态站点。站点配置独立存放于 sites。
-- 内置 CodeMirror 配置编辑器及按实例管理的 PHP 扩展。Redis、Xdebug、APCu 支持在线安装、镜像和本地导入，DLL 直接放在对应 PHP 包的 extensions 下。
+- 内置 CodeMirror 配置编辑器及按实例管理的 PHP 扩展。在线扩展按名称查询官方 PECL Windows 目录，按发布通道匹配兼容版本，默认稳定版，普通 PECL 扩展无需逐个开发接入；支持镜像和本地导入，DLL 直接放在对应 PHP 包的 extensions 下。
 - Composer 官方稳定版下载、SHA-256 验证和实际版本检查，可一键添加命令入口到当前用户 PATH。
 - 环境管理提供命令行 PHP 版本选择、设置及取消环境变量的唯一入口。命令入口每次执行时读取当前选择，继承实例的 php.ini 和扩展扫描目录；取消 PHP 环境变量时保留可用的 Composer 入口。
 - Windows Job Object 管理应用启动的服务，应用退出时停止其服务；数据目录使用独占锁。
@@ -56,5 +56,7 @@ Composer 从 getcomposer.org/versions 发现稳定版，读取该版本 .sha256s
 ## 限制
 
 Redis 使用经过校验的社区 Windows 发行版。当前构建针对 Windows x64，部分上游组件不支持中文数据路径。PHP 以应用管理的普通进程运行；Nginx、Redis、MySQL 默认同样由面板管理，可以按需注册为系统服务。
+
+Swoole 6.3.0 提供 PHP 8.2–8.5 的 Windows 原生构建，支持协程 HTTP 服务及客户端等 API。传统 `Swoole\Server`、`Swoole\Http\Server`、`Swoole\WebSocket\Server` 和 `Swoole\Process` 等功能不可用；依赖这些功能的项目应使用 WSL2、Docker 或 Linux。详见 [Swoole 官方 Windows 支持说明](https://github.com/swoole/swoole-src/blob/master/docs/windows-native-support.md)。
 
 默认使用软件渲染减少面板 GPU 开销，可用 PHPANEL_SOFTWARE_RENDERING=0 恢复硬件加速。WebView2 内存包含多个进程，不能只用主进程数字代表整个应用。

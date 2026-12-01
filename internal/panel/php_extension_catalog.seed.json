@@ -178,5 +178,85 @@
       }
     ],
     "id": "php-extension-9a983d598c0aba702ec1de6a"
+  },
+  {
+    "name": "swoole",
+    "version": "6.3.0",
+    "phpBranch": "8.2",
+    "threadSafe": false,
+    "bits": 64,
+    "compiler": "vs16",
+    "kind": "extension",
+    "format": "zip",
+    "publisher": "PHP Windows / PECL",
+    "sha256": "a11a44c04bbac3072299978b283e3165ab141f79d4d5e438fa8b5dd71431fae4",
+    "verification": "PHPanel 随附目录核验 SHA-256（PHP 官方 HTTPS 制品）",
+    "sources": [
+      {
+        "name": "PHP Windows 官方",
+        "url": "https://downloads.php.net/~windows/pecl/releases/swoole/6.3.0/php_swoole-6.3.0-8.2-nts-vs16-x64.zip"
+      }
+    ],
+    "id": "php-extension-210408e0cf2997013a7e3dac"
+  },
+  {
+    "name": "swoole",
+    "version": "6.3.0",
+    "phpBranch": "8.3",
+    "threadSafe": false,
+    "bits": 64,
+    "compiler": "vs16",
+    "kind": "extension",
+    "format": "zip",
+    "publisher": "PHP Windows / PECL",
+    "sha256": "a03beb63a38bd6fe89f89ad6d76014e7570afbee907d196586ba87d2ac9a35d5",
+    "verification": "PHPanel 随附目录核验 SHA-256（PHP 官方 HTTPS 制品）",
+    "sources": [
+      {
+        "name": "PHP Windows 官方",
+        "url": "https://downloads.php.net/~windows/pecl/releases/swoole/6.3.0/php_swoole-6.3.0-8.3-nts-vs16-x64.zip"
+      }
+    ],
+    "id": "php-extension-f016f321732bccde50309522"
+  },
+  {
+    "name": "swoole",
+    "version": "6.3.0",
+    "phpBranch": "8.4",
+    "threadSafe": false,
+    "bits": 64,
+    "compiler": "vs17",
+    "kind": "extension",
+    "format": "zip",
+    "publisher": "PHP Windows / PECL",
+    "sha256": "d189e1df168a01d4401e26ebf4ee0965f1a172d243acff51af88e60f91f9a6a4",
+    "verification": "PHPanel 随附目录核验 SHA-256（PHP 官方 HTTPS 制品）",
+    "sources": [
+      {
+        "name": "PHP Windows 官方",
+        "url": "https://downloads.php.net/~windows/pecl/releases/swoole/6.3.0/php_swoole-6.3.0-8.4-nts-vs17-x64.zip"
+      }
+    ],
+    "id": "php-extension-6294ad88d6f680815e15d761"
+  },
+  {
+    "name": "swoole",
+    "version": "6.3.0",
+    "phpBranch": "8.5",
+    "threadSafe": false,
+    "bits": 64,
+    "compiler": "vs17",
+    "kind": "extension",
+    "format": "zip",
+    "publisher": "PHP Windows / PECL",
+    "sha256": "a091b1c176c7b7d76852b926ab4ffa34c99860a5ef5afc024957f6eaaf966a06",
+    "verification": "PHPanel 随附目录核验 SHA-256（PHP 官方 HTTPS 制品）",
+    "sources": [
+      {
+        "name": "PHP Windows 官方",
+        "url": "https://downloads.php.net/~windows/pecl/releases/swoole/6.3.0/php_swoole-6.3.0-8.5-nts-vs17-x64.zip"
+      }
+    ],
+    "id": "php-extension-5b520e31e8c7d6b04196fb4f"
   }
 ]

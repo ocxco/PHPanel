@@ -399,6 +399,9 @@ func phpModuleName(value string) string {
 	return value
 }
 func extensionDescription(name string) string {
+	if info, ok := phpExtensionMetadata[name]; ok {
+		return info.Description
+	}
 	return map[string]string{"curl": "HTTP 请求与接口调用", "mysqli": "MySQL 数据库连接", "pdo_mysql": "PDO MySQL 驱动", "mbstring": "多字节字符串处理", "openssl": "TLS、证书与加密", "gd": "图片处理与验证码", "intl": "国际化与 Unicode", "fileinfo": "文件类型识别", "zip": "ZIP 压缩与解压", "exif": "图片元数据", "redis": "Redis 客户端", "xdebug": "调试与性能分析", "zend opcache": "缓存 PHP 编译结果", "pdo_sqlite": "PDO SQLite 驱动", "sqlite3": "SQLite 数据库", "sodium": "现代密码学", "sockets": "底层网络通信", "soap": "SOAP 接口", "bcmath": "高精度运算"}[name]
 }
 func phpInventory(p InstalledPackage, base PHPProbe, set phpINISet, installed ...InstalledPHPExtension) ([]PHPExtension, error) {

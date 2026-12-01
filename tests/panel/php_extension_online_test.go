@@ -38,7 +38,7 @@ func TestPHPOnlineCatalogMatching(t *testing.T) {
 	}
 	sha := strings.Repeat("a", 64)
 	xdebug := xdebugExtensionArtifacts([]byte(`<a title="SHA256:&nbsp;` + sha + `" href='/files/php_xdebug-3.5.3-8.3-nts-vs16-x86_64.dll'>x</a><a title="SHA256:&nbsp;` + sha + `" href='/files/php_xdebug-3.6.0alpha1-8.3-nts-vs16-x86_64.dll'>alpha</a>`))
-	if len(xdebug) != 1 || xdebug[0].SHA256 != sha || xdebug[0].Kind != "zend" {
+	if len(xdebug) != 2 || xdebug[1].ReleaseChannel != "alpha" || xdebug[0].SHA256 != sha || xdebug[0].Kind != "zend" {
 		t.Fatal(xdebug)
 	}
 	for _, address := range []string{"https://downloads.php.net.evil/~windows/pecl/releases/redis/6.3.0/php_redis-6.3.0-8.3-nts-vs16-x64.zip", "http://xdebug.org/files/php_xdebug-3.5.3-8.3-nts-vs16-x86_64.dll", "https://xdebug.org/files/../../evil.dll"} {

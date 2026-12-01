@@ -211,8 +211,10 @@ export type PHPExtensionReport = {
   warnings: string;
   pending: boolean;
 };
+export type PHPExtensionReleaseChannel = "stable" | "rc" | "beta" | "alpha";
+export type PHPExtensionSearchChannel = PHPExtensionReleaseChannel | "all";
 export type PHPExtensionArtifact = {
-  id: string; name: string; version: string; phpBranch: string; threadSafe: boolean;
+  id: string; name: string; version: string; phpBranch: string; threadSafe: boolean; releaseChannel?: PHPExtensionReleaseChannel;
   bits: number; compiler: string; kind: "extension" | "zend"; format: "zip" | "dll";
   publisher: string; sha256: string; verification: string; sources: Source[];
 };
@@ -221,6 +223,8 @@ export type InstalledPHPExtension = {
   relativeDll: string; verification: string;
 };
 export type PHPOnlineExtensions = {
+  query: string; releaseChannel: PHPExtensionSearchChannel;
+  extension?: {name: string; title: string; description: string; warning: string; kind: "extension" | "zend"; provider: string};
   version: string; build: string; zendBuild: string; items: PHPExtensionArtifact[];
   updatedAt: string; warnings: string[];
 };

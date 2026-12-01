@@ -506,25 +506,6 @@ export default function App() {
               </p>
             </div>
             <div className="heading-actions">
-              {view === "environments" && (
-                <>
-                  <button
-                    className="button secondary"
-                    disabled={!!busy}
-                    onClick={() => setModal({ kind: "import" })}
-                  >
-                    <FolderOpen size={16} />
-                    离线导入
-                  </button>
-                  <button
-                    className="button primary"
-                    onClick={() => setModal({ kind: "custom" })}
-                  >
-                    <Plus size={16} />
-                    添加版本
-                  </button>
-                </>
-              )}
               {view === "sites" && (
                 <button
                   className="button primary"
@@ -628,32 +609,49 @@ export default function App() {
                       已安装 <span>{state.packages.length}</span>
                     </button>
                   </div>
-                  <button
-                    className="subtle-button"
-                    disabled={!!busy || state.catalog.refreshing}
-                    onClick={() =>
-                      void action(
-                        "refresh",
-                        async () => {
-                          const warnings =
-                            await call<string[]>("RefreshCatalog");
-                          if (warnings?.length)
-                            throw new Error(warnings.join("\n"));
-                        },
-                        "各组件版本目录已更新",
-                      )
-                    }
-                  >
-                    <RefreshCw
-                      size={14}
-                      className={
-                        busy === "refresh" || state.catalog.refreshing
-                          ? "spin"
-                          : ""
+                  <div className="panel-toolbar-actions">
+                    <button
+                      className="subtle-button"
+                      disabled={!!busy || state.catalog.refreshing}
+                      onClick={() =>
+                        void action(
+                          "refresh",
+                          async () => {
+                            const warnings =
+                              await call<string[]>("RefreshCatalog");
+                            if (warnings?.length)
+                              throw new Error(warnings.join("\n"));
+                          },
+                          "各组件版本目录已更新",
+                        )
                       }
-                    />
-                    刷新目录
-                  </button>
+                    >
+                      <RefreshCw
+                        size={14}
+                        className={
+                          busy === "refresh" || state.catalog.refreshing
+                            ? "spin"
+                            : ""
+                        }
+                      />
+                      刷新目录
+                    </button>
+                    <button
+                      className="button secondary"
+                      disabled={!!busy}
+                      onClick={() => setModal({ kind: "import" })}
+                    >
+                      <FolderOpen size={16} />
+                      离线导入
+                    </button>
+                    <button
+                      className="button primary"
+                      onClick={() => setModal({ kind: "custom" })}
+                    >
+                      <Plus size={16} />
+                      添加版本
+                    </button>
+                  </div>
                 </div>
                 <div className="filter-row">
                   <div className="filter-chips">
@@ -760,7 +758,22 @@ export default function App() {
                                   </td>
                                   <td className="align-right">
                                     {installed ? (
-                                      instanceButton(findPackage(a)!)
+                                      <div className="row-actions">
+                                        {instanceButton(findPackage(a)!)}
+                                        <button
+                                          className="icon-button danger"
+                                          aria-label={`卸载 ${label[a.component]} ${a.version}`}
+                                          title={`卸载 ${label[a.component]} ${a.version}`}
+                                          onClick={() =>
+                                            setModal({
+                                              kind: "remove",
+                                              pkg: findPackage(a)!,
+                                            })
+                                          }
+                                        >
+                                          <Trash2 size={16} />
+                                        </button>
+                                      </div>
                                     ) : task ? (
                                       <button
                                         className="button compact secondary"

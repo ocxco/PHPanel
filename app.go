@@ -325,6 +325,18 @@ func (a *App) GetPHPOnlineExtensions(id string, refresh bool) (panel.PHPOnlineEx
 	}
 	return a.manager.GetPHPOnlineExtensions(id, refresh)
 }
+func (a *App) SearchPHPOnlineExtensions(id, name string, refresh bool) (panel.PHPOnlineExtensions, error) {
+	if err := a.ready(); err != nil {
+		return panel.PHPOnlineExtensions{}, err
+	}
+	return a.manager.SearchPHPOnlineExtensions(id, name, refresh)
+}
+func (a *App) SearchPHPOnlineExtensionsByChannel(id, name, channel string, refresh bool) (panel.PHPOnlineExtensions, error) {
+	if err := a.ready(); err != nil {
+		return panel.PHPOnlineExtensions{}, err
+	}
+	return a.manager.SearchPHPOnlineExtensionsByChannel(id, name, channel, refresh)
+}
 func (a *App) InstallPHPExtension(id, artifactID, revision string, enable bool) (string, error) {
 	if err := a.ready(); err != nil {
 		return "", err

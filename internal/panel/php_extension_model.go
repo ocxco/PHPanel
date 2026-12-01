@@ -10,19 +10,20 @@ import (
 )
 
 type PHPExtensionArtifact struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Version      string   `json:"version"`
-	PHPBranch    string   `json:"phpBranch"`
-	ThreadSafe   bool     `json:"threadSafe"`
-	Bits         int      `json:"bits"`
-	Compiler     string   `json:"compiler"`
-	Kind         string   `json:"kind"`
-	Format       string   `json:"format"`
-	Publisher    string   `json:"publisher"`
-	SHA256       string   `json:"sha256"`
-	Verification string   `json:"verification"`
-	Sources      []Source `json:"sources"`
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Version        string   `json:"version"`
+	ReleaseChannel string   `json:"releaseChannel,omitempty"`
+	PHPBranch      string   `json:"phpBranch"`
+	ThreadSafe     bool     `json:"threadSafe"`
+	Bits           int      `json:"bits"`
+	Compiler       string   `json:"compiler"`
+	Kind           string   `json:"kind"`
+	Format         string   `json:"format"`
+	Publisher      string   `json:"publisher"`
+	SHA256         string   `json:"sha256"`
+	Verification   string   `json:"verification"`
+	Sources        []Source `json:"sources"`
 }
 type InstalledPHPExtension struct {
 	Files        map[string]string `json:"files,omitempty"`
@@ -148,7 +149,7 @@ func selectInstalledExtensions(p InstalledPackage, base PHPProbe, set phpINISet,
 		}
 		old, ok := selected[item.Name]
 		oldPath, _ := installedExtensionDLL(p, old)
-		if !ok || samePHPPath(path, configured[item.Name]) || !samePHPPath(oldPath, configured[item.Name]) && versionLess(old.Version, item.Version) {
+		if !ok || samePHPPath(path, configured[item.Name]) || !samePHPPath(oldPath, configured[item.Name]) && phpExtensionVersionLess(old.Version, item.Version) {
 			selected[item.Name] = item
 		}
 	}

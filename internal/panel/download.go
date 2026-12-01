@@ -320,7 +320,7 @@ func (m *Manager) fetch(ctx context.Context, client *http.Client, key string, so
 		if old.ExtensionArtifact == nil {
 			return fmt.Errorf("扩展任务缺少制品信息")
 		}
-		if !validHash(old.ExtensionArtifact.SHA256) && !trustedExtensionSource(res.Request.URL.String()) {
+		if !validHash(old.ExtensionArtifact.SHA256) && !trustedExtensionArtifactSource(res.Request.URL.String(), *old.ExtensionArtifact) {
 			return fmt.Errorf("无摘要的扩展只允许从已知官方 HTTPS 来源下载")
 		}
 	}

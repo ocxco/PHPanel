@@ -16,10 +16,13 @@ import (
 )
 
 func validateExtensionArtifact(a PHPExtensionArtifact) error {
-	if (a.Name != "redis" && a.Name != "apcu" && a.Name != "xdebug") || !fullVersionPattern.MatchString(a.Version) || a.Kind != "extension" && a.Kind != "zend" || a.Format != "zip" && a.Format != "dll" {
+	if !validPHPExtensionName(a.Name) || !phpExtensionVersionPattern.MatchString(a.Version) || a.Kind != "extension" && a.Kind != "zend" || a.Format != "zip" && a.Format != "dll" || !phpExtensionBranchPattern.MatchString(a.PHPBranch) || !phpExtensionCompilerPattern.MatchString(a.Compiler) || a.Bits != 32 && a.Bits != 64 {
 		return fmt.Errorf("扩展制品元数据无效")
 	}
-	if a.Name == "xdebug" && a.Kind != "zend" || a.Name != "xdebug" && a.Kind != "extension" {
+	if a.ReleaseChannel != "" && a.ReleaseChannel != phpExtensionReleaseChannel(a.Version) {
+		return fmt.Errorf("扩展发布通道与版本不符")
+	}
+	if a.Kind != phpExtensionInfo(a.Name).Kind {
 		return fmt.Errorf("扩展加载类型不符")
 	}
 	if a.SHA256 != "" && !validHash(a.SHA256) {
@@ -32,7 +35,7 @@ func validateExtensionArtifact(a PHPExtensionArtifact) error {
 		if !validCatalogURL(s.URL) || !validLabel(s.Name) {
 			return fmt.Errorf("扩展来源无效")
 		}
-		if a.SHA256 == "" && !trustedExtensionSource(s.URL) {
+		if a.SHA256 == "" && !trustedExtensionArtifactSource(s.URL, a) {
 			return fmt.Errorf("未提供可信摘要的制品只能使用官方 HTTPS 来源")
 		}
 	}
@@ -380,7 +383,9 @@ func extensionStageMain(stage, name, format, archive string) (string, error) {
 	}
 	count := len(reader.File)
 	reader.Close()
-	if count > 256 || total > 128<<20 {
+	// Swoole's official ZIP includes several hundred documentation/example
+	// entries alongside its DLLs. Keep bounded extraction for these packages.
+	if count > 1024 || total > 128<<20 {
 		return "", fmt.Errorf("扩展归档超过文件数量或大小限制")
 	}
 	raw := filepath.Join(stage, ".unpacked")
@@ -587,7 +592,7 @@ func (m *Manager) validatePreparedExtension(item PreparedPHPExtension, i Instanc
 		return fmt.Errorf("扩展候选加载失败，原配置已保留: %s", warnings)
 	}
 	version, loaded := probe.Modules[item.Record.Name]
-	if !loaded || version != item.Record.Version {
+	if !loaded || !strings.EqualFold(version, item.Record.Version) {
 		return fmt.Errorf("实际扩展身份/版本与下载制品不符: %s %s", item.Record.Name, version)
 	}
 	for _, row := range rows {
@@ -716,7 +721,7 @@ func (m *Manager) publicationPaths(j extensionPublication, p InstalledPackage) (
 		return "", "", "", fmt.Errorf("PHP 包标识无效")
 	}
 	name := j.Prepared.Record.Name
-	if name != "redis" && name != "apcu" && name != "xdebug" {
+	if !validPHPExtensionName(name) {
 		return "", "", "", fmt.Errorf("扩展发布名称无效")
 	}
 	root := filepath.Join(filepath.Dir(p.Executable), "extensions")

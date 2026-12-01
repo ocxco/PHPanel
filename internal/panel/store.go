@@ -47,6 +47,7 @@ type Manager struct {
 	updaterStarted          bool
 	extensionRefresh        map[string]context.CancelFunc
 	extensionCatalogFetcher func(context.Context, *http.Client, PHPProbe) ([]PHPExtensionArtifact, []string)
+	extensionSearchFetcher  func(context.Context, *http.Client, PHPProbe, string, string) ([]PHPExtensionArtifact, []string)
 	signatureVerifier       func(context.Context, *http.Client, Artifact, string) error
 	userPathReader          func() (string, string, error)
 	userPathWriter          func(string) error
