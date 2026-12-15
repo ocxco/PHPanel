@@ -967,8 +967,9 @@ export default function App() {
                         </span>
                       </div>
                       <div className="instance-grid">
-                        {group.map((i) => (
-                          <article className="instance-card" key={i.id}>
+                        {group.map((i) => {
+                          const canStop = i.status === "running" || (i.component === "php" && i.status === "starting");
+                          return <article className="instance-card" key={i.id}>
                             <div className="instance-card-top">
                               <ComponentMark type={i.component} small />
                               <div className="instance-info">
@@ -998,10 +999,11 @@ export default function App() {
                               </div>
                               <div className="instance-card-power">
                                 <button
-                                  className={`button compact ${i.status === "running" ? "stop" : "start"}`}
+                                  className={`button compact ${canStop ? "stop" : "start"}`}
                                   disabled={
                                     !!busy ||
-                                    ["starting", "stopping"].includes(i.status) ||
+                                    i.status === "stopping" ||
+                                    (i.status === "starting" && i.component !== "php") ||
                                     (i.status !== "running" &&
                                       i.component !== "php" &&
                                       state.instances.some(
@@ -1022,12 +1024,12 @@ export default function App() {
                                       i.id,
                                       () =>
                                         call(
-                                          i.status === "running"
+                                          canStop
                                             ? "StopInstance"
                                             : "StartInstance",
                                           i.id,
                                         ),
-                                      i.status === "running"
+                                      canStop
                                         ? "实例已停止"
                                         : "实例已启动",
                                     )
@@ -1036,7 +1038,7 @@ export default function App() {
                                   {busy === i.id ? (
                                     <LoaderCircle size={12} className="spin" />
                                   ) : null}
-                                  {i.status === "running" ? "停止" : "启动"}
+                                  {canStop ? "停止" : "启动"}
                                 </button>
                               </div>
                             </div>
@@ -1181,8 +1183,8 @@ export default function App() {
                                 )}
                               </div>
                             </div>
-                          </article>
-                        ))}
+                          </article>;
+                        })}
                       </div>
                     </section>
                   );

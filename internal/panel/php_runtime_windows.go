@@ -75,6 +75,15 @@ func (b *windowsPHPRuntime) request(i Instance, method, run string, timeout time
 }
 func (b *windowsPHPRuntime) Query(i Instance) (phpRuntimeStatus, error) {
 	response, err := b.request(i, "query", "", 500*time.Millisecond)
+	if err == nil && !response.Status.Exists {
+		detail, readErr := os.ReadFile(phpHostFailurePath(i))
+		if readErr == nil {
+			return phpRuntimeStatus{Status: "error", Error: string(detail)}, nil
+		}
+		if !os.IsNotExist(readErr) {
+			return response.Status, readErr
+		}
+	}
 	return response.Status, err
 }
 func (b *windowsPHPRuntime) Stop(i Instance, run string) error {
@@ -91,9 +100,19 @@ func (b *windowsPHPRuntime) Stop(i Instance, run string) error {
 		for time.Now().Before(deadline) {
 			status, queryErr := b.Query(i)
 			if queryErr == nil && !status.Exists {
-				return nil
+				err = nil
+				break
 			}
 			time.Sleep(30 * time.Millisecond)
+		}
+	}
+	if err == nil && method == "stop" && run == "" {
+		if _, statErr := os.Stat(phpHostFailurePath(i)); statErr == nil {
+			lease, leaseErr := acquireRuntimeLease(b.root, i)
+			if leaseErr == nil {
+				defer lease.release()
+				return clearPHPHostFailure(i)
+			}
 		}
 	}
 	return err
@@ -166,7 +185,9 @@ func (b *windowsPHPRuntime) Start(i Instance, owner, run string) (phpRuntimeStat
 		}
 	}
 	// Do not leave a late starting child after a failed dependency transaction.
-	_ = b.Stop(i, run)
+	if exited != nil {
+		_ = b.Stop(i, run)
+	}
 	return current, fmt.Errorf("PHP %s 未在 30 秒内启动，请查看实例日志", i.Name)
 }
 
