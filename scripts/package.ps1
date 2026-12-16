@@ -13,6 +13,10 @@ foreach($part in $Version.Split('.')) {
     if(-not [int]::TryParse($part,[ref]$component) -or $component -gt 65535){throw 'Each version component must be between 0 and 65535.'}
 }
 $projectRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+if(-not $SkipBuild){
+    $packageVersion=(Get-Content -LiteralPath (Join-Path $projectRoot 'frontend/package.json') -Raw | ConvertFrom-Json).version
+    if($packageVersion -ne $Version){throw ('Package version '+$Version+' does not match frontend/package.json '+$packageVersion+'. Update package.json before building a release.')}
+}
 $outputRoot=if([IO.Path]::IsPathRooted($OutputDirectory)){[IO.Path]::GetFullPath($OutputDirectory)}else{[IO.Path]::GetFullPath((Join-Path $projectRoot $OutputDirectory))}
 $binaryRoot=if([IO.Path]::IsPathRooted($BinariesDirectory)){[IO.Path]::GetFullPath($BinariesDirectory)}else{[IO.Path]::GetFullPath((Join-Path $projectRoot $BinariesDirectory))}
 $runtimeBuildRoot=Join-Path $projectRoot '.build'

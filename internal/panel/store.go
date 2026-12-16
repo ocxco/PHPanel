@@ -94,7 +94,7 @@ func newManager(root, requestedSID string) (*Manager, error) {
 			m.detachedPHP = true
 		}
 	}
-	m.state = State{Root: abs, Artifacts: seedCatalog(), Packages: []InstalledPackage{}, Instances: []Instance{}, Sites: []Site{}, Tasks: []Task{}, Settings: Settings{ProxyMode: "system", SourceMode: "official", CatalogAutoUpdate: true, CatalogUpdateHours: 6, CatalogURLs: []string{}}, Catalog: CatalogStatus{Warnings: []string{}}}
+	m.state = State{Root: abs, Artifacts: seedCatalog(), Packages: []InstalledPackage{}, Instances: []Instance{}, Sites: []Site{}, Tasks: []Task{}, Settings: Settings{ProxyMode: "system", SourceMode: "official", AutoUpdate: true, AutoUpdateConfigured: true, CatalogAutoUpdate: true, CatalogUpdateHours: 6, CatalogURLs: []string{}}, Catalog: CatalogStatus{Warnings: []string{}}}
 	content, err := os.ReadFile(m.statePath())
 	if err == nil {
 		if err = json.Unmarshal(content, &m.state); err != nil {
@@ -149,6 +149,10 @@ func newManager(root, requestedSID string) (*Manager, error) {
 			site.Template = "php"
 		}
 		site.URL = fmt.Sprintf("http://%s.localhost:%d", site.Name, site.Port)
+	}
+	if !m.state.Settings.AutoUpdateConfigured {
+		m.state.Settings.AutoUpdate = true
+		m.state.Settings.AutoUpdateConfigured = true
 	}
 	if m.state.Settings.CatalogUpdateHours == 0 {
 		m.state.Settings.CatalogUpdateHours = 6

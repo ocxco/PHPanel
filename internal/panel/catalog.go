@@ -162,8 +162,22 @@ func (m *Manager) SaveSettings(settings Settings) error {
 			return fmt.Errorf("代理地址须为 http://、https:// 或 socks5://")
 		}
 	}
+	settings.AutoUpdateConfigured = true
 	return m.change(func(s *State) error { settings.System = s.Settings.System; s.Settings = settings; return nil })
 }
+
+// SetAutoUpdate persists the desktop app's automatic update preference.
+func (m *Manager) SetAutoUpdate(enabled bool) error {
+	return m.change(func(s *State) error {
+		s.Settings.AutoUpdate = enabled
+		s.Settings.AutoUpdateConfigured = true
+		return nil
+	})
+}
+
+// HTTPClient returns a client configured with PHPanel's download proxy settings.
+func (m *Manager) HTTPClient() *http.Client { return m.httpClient() }
+
 func (m *Manager) httpClient() *http.Client {
 	m.mu.Lock()
 	settings := m.state.Settings

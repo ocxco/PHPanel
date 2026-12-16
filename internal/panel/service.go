@@ -210,6 +210,26 @@ func checkPort(port int) error {
 	}
 	return listener.Close()
 }
+
+// RestartInstance stops and starts one running instance while retaining its existing configuration and linkage.
+func (m *Manager) RestartInstance(key string) error {
+	m.refreshSystemServices()
+	i, _, err := m.lookupInstance(key)
+	if err != nil {
+		return err
+	}
+	if i.Status != "running" {
+		return fmt.Errorf("仅运行中的实例可以重启")
+	}
+	if err := m.StopInstance(key); err != nil {
+		return fmt.Errorf("停止实例失败: %w", err)
+	}
+	if err := m.StartInstance(key); err != nil {
+		return fmt.Errorf("实例已停止，重新启动失败: %w", err)
+	}
+	return nil
+}
+
 func (m *Manager) StartInstance(key string) error {
 	m.refreshSystemServices()
 	finish, err := m.trackServiceAction()

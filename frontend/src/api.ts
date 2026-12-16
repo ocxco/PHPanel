@@ -86,12 +86,31 @@ export type Settings = {
   proxyMode: string;
   proxyUrl: string;
   sourceMode: string;
+  autoUpdate: boolean;
   catalogAutoUpdate: boolean;
   catalogUpdateHours: number;
   catalogUrls: string[];
 };
 export type SystemSettings={autoStart:boolean;startMinimized:boolean;closeBehavior:"quit"|"tray";closeBehaviorConfirmed?:boolean};
 export type SystemStatus={settings:SystemSettings;trayAvailable:boolean;warning:string};
+export type AppUpdateStatus = {
+  currentVersion: string;
+  latestVersion?: string;
+  state: "idle" | "checking" | "available" | "downloading" | "ready" | "up_to_date" | "installing" | "error";
+  mode: "installed" | "portable" | "development";
+  updateAvailable: boolean;
+  installReady: boolean;
+  canInstall: boolean;
+  releaseTitle?: string;
+  releaseNotes?: string;
+  releaseUrl?: string;
+  publishedAt?: string;
+  assetName?: string;
+  downloaded: number;
+  total: number;
+  checkedAt?: string;
+  error?: string;
+};
 export type CatalogStatus = {
   refreshing: boolean;
   lastAttempt: string;
@@ -165,6 +184,7 @@ export const emptyState: State = {
     proxyMode: "system",
     proxyUrl: "",
     sourceMode: "official",
+    autoUpdate: true,
     catalogAutoUpdate: true,
     catalogUpdateHours: 6,
     catalogUrls: [],
