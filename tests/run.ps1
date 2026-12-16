@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $replace = @{}
-foreach ($group in @(@{Directory='app'; Target=''}, @{Directory='panel'; Target='internal/panel'}, @{Directory='release'; Target='internal/release'})) {
+foreach ($group in @(@{Directory='app'; Target=''}, @{Directory='panel'; Target='internal/panel'}, @{Directory='release'; Target='internal/release'}, @{Directory='updater'; Target='internal/updater'})) {
     $sourceDir = Join-Path $PSScriptRoot $group.Directory
     if (-not (Test-Path -LiteralPath $sourceDir)) { continue }
     foreach ($file in Get-ChildItem -LiteralPath $sourceDir -File -Filter '*_test.go') {

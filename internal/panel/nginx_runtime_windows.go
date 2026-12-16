@@ -33,7 +33,7 @@ func nginxPipeName(root, id string) string {
 
 func (b *windowsServices) ReloadNginx(i Instance) error {
 	// Verify the SCM registration before contacting the instance's host.
-	s, err := b.open(i, 0)
+	s, _, err := b.open(i, 0)
 	if err != nil {
 		return err
 	}

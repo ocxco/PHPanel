@@ -118,7 +118,7 @@ func (m *Manager) refreshRemotePHP() {
 			}
 			continue
 		}
-		if !status.Exists {
+		if !status.Exists && status.Status == "" {
 			m.mu.Lock()
 			detached := m.ownedDetachedPHP[i.ID]
 			m.mu.Unlock()

@@ -106,6 +106,34 @@ func TestServiceCommandQuotesPathsAndPermissionMessage(t *testing.T) {
 	}
 }
 
+func TestServiceCommandRecognizesRelocatedPHPanelHost(t *testing.T) {
+	root := `D:\\work space\\data`
+	i := Instance{ID: "redis-fixture", Component: "redis"}
+	current := &windowsServices{root: root, helper: `D:\\new copy\\phpanel-service.exe`}
+	legacy := &windowsServices{root: root, helper: `D:\\old copy\\phpanel-service.exe`}
+	if moved, err := current.commandMatches(current.command(i), i); err != nil || moved {
+		t.Fatalf("current command rejected: moved=%v err=%v", moved, err)
+	}
+	if moved, err := current.commandMatches(legacy.command(i), i); err != nil || !moved {
+		t.Fatalf("relocated PHPanel host rejected: moved=%v err=%v", moved, err)
+	}
+	wrongRoot := &windowsServices{root: `D:\\different data`, helper: legacy.helper}
+	if _, err := current.commandMatches(wrongRoot.command(i), i); err == nil {
+		t.Fatal("service with a different data root accepted")
+	}
+	wrongInstance := Instance{ID: "other", Component: "redis"}
+	if _, err := current.commandMatches(legacy.command(wrongInstance), i); err == nil {
+		t.Fatal("service for a different instance accepted")
+	}
+	arbitrary := strings.Replace(legacy.command(i), "phpanel-service.exe", "unrelated.exe", 1)
+	if _, err := current.commandMatches(arbitrary, i); err == nil {
+		t.Fatal("arbitrary executable accepted")
+	}
+	if _, err := current.commandMatches(legacy.command(i)+" --extra", i); err == nil {
+		t.Fatal("service command with extra arguments accepted")
+	}
+}
+
 func TestElevationHandoffPreservesOriginalRuntimeUserSID(t *testing.T) {
 	m, err := NewWithRuntimeUserSID(t.TempDir(), "S-1-5-18")
 	if err != nil {

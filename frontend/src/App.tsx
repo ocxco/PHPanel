@@ -20,6 +20,8 @@ import {
   FolderOpen,
   Globe2,
   HardDrive,
+  House,
+  Info,
   Layers3,
   LoaderCircle,
   Network,
@@ -58,6 +60,8 @@ import {
   type SystemStatus,
 } from "./api";
 import { usePanelState } from "./usePanelState";
+import HomeDashboard from "./HomeDashboard";
+import AboutSettings from "./AboutSettings";
 import ClosePrompt from "./ClosePrompt";
 import logoLight from "./assets/logo-light.png";
 import logoDark from "./assets/logo-dark.png";
@@ -108,14 +112,16 @@ const statusLabel: Record<string, string> = {
   verifying: "验证签名中",
   completed: "已完成",
 };
-type View = "environments" | "instances" | "sites" | "downloads" | "settings";
+type View = "home" | "environments" | "instances" | "sites" | "downloads" | "settings";
 const nav = [
+  { id: "home" as View, label: "首页", icon: House },
   { id: "sites" as View, label: "网站管理", icon: Globe2 },
   { id: "instances" as View, label: "服务实例", icon: Layers3 },
   { id: "environments" as View, label: "环境管理", icon: Boxes },
   { id: "downloads" as View, label: "下载中心", icon: Download },
   { id: "settings" as View, label: "偏好设置", icon: Settings2 },
 ];
+const labelsForHome: Record<Component, string> = { php: "PHP", nginx: "Nginx", mysql: "MySQL", redis: "Redis" };
 type Modal =
   | { kind: "import" }
   | { kind: "custom" }
@@ -234,7 +240,7 @@ export default function App() {
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [themeMode]);
-  const [view, setView] = useState<View>("sites"),
+  const [view, setView] = useState<View>("home"),
     [filter, setFilter] = useState<Component | "all">("all"),
     [tab, setTab] = useState<"catalog" | "installed">("catalog"),
     [search, setSearch] = useState(""),
@@ -395,15 +401,14 @@ export default function App() {
         <a
           className="brand"
           href="#"
-          aria-label="PHPanel · 环境管理"
+          aria-label="PHPanel · 首页"
           onClick={(e) => {
             e.preventDefault();
-            setView("environments");
+            setView("home");
           }}
         >
           <img className="brand-logo brand-logo-light" src={logoLight} alt="PHPanel" width={300} height={132} draggable={false} />
           <img className="brand-logo brand-logo-dark" src={logoDark} alt="PHPanel" width={300} height={132} draggable={false} />
-          <span className="brand-version">v{__APP_VERSION__}</span>
         </a>
         <div className="workspace-card" aria-label="当前工作空间">
           <span><Globe2 size={15} /></span>
@@ -440,10 +445,6 @@ export default function App() {
               <small>{desktop() ? "Windows · x64" : "浏览器预览"}</small>
             </div>
             <HardDrive size={16} />
-          </div>
-          <div className="sidebar-foot">
-            <span>PHPanel</span>
-            <span>v{__APP_VERSION__}</span>
           </div>
         </div>
       </aside>
@@ -484,9 +485,9 @@ export default function App() {
           {connectionError && (
             <div className="error-banner">{connectionError}</div>
           )}
+          {view !== "home" && (
           <section className="page-heading">
             <div>
-              <div className="eyebrow">YOUR LOCAL WORKSPACE</div>
               <h1>
                 {view === "environments" ? "环境管理" : currentNav.label}
                 <span className="heading-dot">.</span>
@@ -494,6 +495,7 @@ export default function App() {
               <p>
                 {
                   {
+                    home: "集中查看并控制本地服务。",
                     environments:
                       "版本自由选择，环境各自独立。让开发从容开始。",
                     instances:
@@ -517,6 +519,28 @@ export default function App() {
               )}
             </div>
           </section>
+          )}
+          {view === "home" && (
+            <HomeDashboard
+              state={state}
+              busy={busy}
+              refresh={() => void sync()}
+              navigate={(next) => setView(next)}
+              newSite={() => setModal({ kind: "site" })}
+              command={(instance, kind) => {
+                const method = kind === "start" ? "StartInstance" : kind === "stop" ? "StopInstance" : "RestartInstance";
+                void action(`instance-${instance.id}`, () => call(method, instance.id), `${labelsForHome[instance.component]} ${instance.version} 已${kind === "start" ? "启动" : kind === "stop" ? "停止" : "重启"}`);
+              }}
+              openSite={(site) => void action(`site-open-${site.id}`, () => call("OpenSite", site.id))}
+              config={(instance) => setModal({ kind: "config", instance })}
+              extensions={(instance) => setModal({ kind: "php-extensions", instance })}
+              systemService={(instance) => setModal({ kind: "system-service", instance })}
+              logs={(instance) => void action(`logs-${instance.id}`, async () => {
+                const text = await call<string>("ReadLog", instance.id);
+                setModal({ kind: "text", title: `${labelsForHome[instance.component]} ${instance.version} · 日志`, text });
+              })}
+            />
+          )}
           {view === "environments" && (
             <>
               <Suspense fallback={null}><ToolchainPanel state={state} disabled={!!busy} changed={sync} /></Suspense>
@@ -967,8 +991,9 @@ export default function App() {
                         </span>
                       </div>
                       <div className="instance-grid">
-                        {group.map((i) => (
-                          <article className="instance-card" key={i.id}>
+                        {group.map((i) => {
+                          const canStop = i.status === "running" || (i.component === "php" && i.status === "starting");
+                          return <article className="instance-card" key={i.id}>
                             <div className="instance-card-top">
                               <ComponentMark type={i.component} small />
                               <div className="instance-info">
@@ -998,10 +1023,11 @@ export default function App() {
                               </div>
                               <div className="instance-card-power">
                                 <button
-                                  className={`button compact ${i.status === "running" ? "stop" : "start"}`}
+                                  className={`button compact ${canStop ? "stop" : "start"}`}
                                   disabled={
                                     !!busy ||
-                                    ["starting", "stopping"].includes(i.status) ||
+                                    i.status === "stopping" ||
+                                    (i.status === "starting" && i.component !== "php") ||
                                     (i.status !== "running" &&
                                       i.component !== "php" &&
                                       state.instances.some(
@@ -1022,12 +1048,12 @@ export default function App() {
                                       i.id,
                                       () =>
                                         call(
-                                          i.status === "running"
+                                          canStop
                                             ? "StopInstance"
                                             : "StartInstance",
                                           i.id,
                                         ),
-                                      i.status === "running"
+                                      canStop
                                         ? "实例已停止"
                                         : "实例已启动",
                                     )
@@ -1036,7 +1062,7 @@ export default function App() {
                                   {busy === i.id ? (
                                     <LoaderCircle size={12} className="spin" />
                                   ) : null}
-                                  {i.status === "running" ? "停止" : "启动"}
+                                  {canStop ? "停止" : "启动"}
                                 </button>
                               </div>
                             </div>
@@ -1181,8 +1207,8 @@ export default function App() {
                                 )}
                               </div>
                             </div>
-                          </article>
-                        ))}
+                          </article>;
+                        })}
                       </div>
                     </section>
                   );
@@ -1458,6 +1484,7 @@ export default function App() {
                 )
               }
               saveSystem={(settings)=>void action("system-settings",()=>call("SaveSystemSettings",settings),"系统设置已保存")}
+              setAutoUpdate={(enabled)=>void action("auto-update",()=>call("SetAutoUpdate",enabled),enabled?"已开启自动更新":"已关闭自动更新")}
             />
           )}
           <footer className="content-footer">
@@ -1539,6 +1566,7 @@ function SettingsPanel({
   copyRoot,
   save,
   saveSystem,
+  setAutoUpdate,
 }: {
   settings: Settings;
   themeMode: Settings["themeMode"];
@@ -1550,10 +1578,11 @@ function SettingsPanel({
   copyRoot: () => void;
   save: (s: Settings) => void;
   saveSystem:(s:SystemSettings)=>void;
+  setAutoUpdate:(enabled:boolean)=>void;
 }) {
   const [draft, setDraft] = useState(settings);
   const [settingsTab, setSettingsTab] = useState<
-    "appearance" | "system" | "network" | "storage"
+    "appearance" | "system" | "network" | "storage" | "about"
   >("appearance");
   const [systemDraft,setSystemDraft]=useState<SystemSettings>(settings.system||{autoStart:false,startMinimized:false,closeBehavior:"quit"});
   const [systemStatus,setSystemStatus]=useState<SystemStatus>();
@@ -1566,6 +1595,7 @@ function SettingsPanel({
       settings.proxyMode,
       settings.proxyUrl,
       settings.sourceMode,
+      settings.autoUpdate,
       settings.catalogAutoUpdate,
       settings.catalogUpdateHours,
       settings.catalogUrls.join("\n"),
@@ -1580,6 +1610,7 @@ function SettingsPanel({
             { id: "system", text: "系统设置", icon: Monitor },
             { id: "network", text: "网络与下载", icon: Network },
             { id: "storage", text: "本地存储", icon: HardDrive },
+            { id: "about", text: "关于", icon: Info },
           ] as const
         ).map((tab) => (
           <button
@@ -1852,6 +1883,15 @@ function SettingsPanel({
           默认保存在 PHPanel.exe 所在目录，可通过 PHPANEL_DATA_DIR
           指定其它位置。卸载程序版本不会删除实例数据。
         </p>
+      </section>
+      <section
+        className="panel settings-panel about-panel"
+        role="tabpanel"
+        id="settings-pane-about"
+        aria-labelledby="settings-tab-about"
+        hidden={settingsTab !== "about"}
+      >
+        <AboutSettings autoUpdate={settings.autoUpdate ?? true} disabled={disabled} onAutoUpdate={setAutoUpdate} />
       </section>
     </div>
   );

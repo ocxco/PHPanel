@@ -47,7 +47,7 @@ type elevationController struct {
 
 func validRestartView(view string) bool {
 	switch view {
-	case "sites", "instances", "environments", "downloads", "settings":
+	case "home", "sites", "instances", "environments", "downloads", "settings":
 		return true
 	}
 	return false

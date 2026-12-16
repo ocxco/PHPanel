@@ -19,6 +19,7 @@ type managedProcess struct {
 	guard         *processGuard
 	done          chan struct{}
 	log           *os.File
+	stopPHP       context.CancelFunc
 }
 
 // instanceFromPackage synthesizes an Instance view of a PHP package. After the
@@ -209,6 +210,26 @@ func checkPort(port int) error {
 	}
 	return listener.Close()
 }
+
+// RestartInstance stops and starts one running instance while retaining its existing configuration and linkage.
+func (m *Manager) RestartInstance(key string) error {
+	m.refreshSystemServices()
+	i, _, err := m.lookupInstance(key)
+	if err != nil {
+		return err
+	}
+	if i.Status != "running" {
+		return fmt.Errorf("仅运行中的实例可以重启")
+	}
+	if err := m.StopInstance(key); err != nil {
+		return fmt.Errorf("停止实例失败: %w", err)
+	}
+	if err := m.StartInstance(key); err != nil {
+		return fmt.Errorf("实例已停止，重新启动失败: %w", err)
+	}
+	return nil
+}
+
 func (m *Manager) StartInstance(key string) error {
 	m.refreshSystemServices()
 	finish, err := m.trackServiceAction()
@@ -305,7 +326,7 @@ func (m *Manager) startInstanceWithLease(key string, restarting bool, supplied *
 			lease.release()
 		}
 	}()
-	if i.Component != "nginx" {
+	if i.Component != "nginx" && i.Component != "php" {
 		if err := checkPort(i.Port); err != nil {
 			return fail(err)
 		}
@@ -335,14 +356,13 @@ func (m *Manager) startInstanceWithLease(key string, restarting bool, supplied *
 	}(); err != nil {
 		return fail(err)
 	}
-	cfg := filepath.Join(i.Path, "config")
 	if i.Component == "php" {
-		cfg = phpConfigDir(i)
+		transferred = true
+		return m.startManagedPHP(i, p, lease)
 	}
+	cfg := filepath.Join(i.Path, "config")
 	args := []string{}
 	switch i.Component {
-	case "php":
-		args = []string{"-c", nativePath(phpINIPath(i)), "-b", fmt.Sprintf("127.0.0.1:%d", i.Port)}
 	case "redis":
 		args = []string{nativePath(filepath.Join(cfg, "redis.conf"))}
 		if _, err := os.Stat(filepath.Join(filepath.Dir(p.Executable), "cygwin1.dll")); err == nil {
@@ -374,11 +394,6 @@ func (m *Manager) startInstanceWithLease(key string, restarting bool, supplied *
 	}
 	cmd := exec.Command(p.Executable, args...)
 	cmd.Dir = nativePath(i.Path)
-	if i.Component == "php" {
-		ini := phpINIPath(i)
-		scan := phpConfDPath(i)
-		cmd.Env = phpEnvironment(ini, scan, phpLibraryDirs(ini, scan)...)
-	}
 	cmd.Stdout = logfile
 	cmd.Stderr = logfile
 	hideWindow(cmd)
@@ -404,26 +419,9 @@ func (m *Manager) startInstanceWithLease(key string, restarting bool, supplied *
 		return fail(fmt.Errorf("应用正在退出"))
 	}
 	m.processes[key] = proc
-	if i.Component == "php" && m.phpHostOwner == "" {
-		for n := range m.state.Instances {
-			if m.state.Instances[n].ID == key {
-				m.state.Instances[n].LinkedNginxID = ""
-				m.state.Instances[n].LinkedRun = ""
-			}
-		}
-	}
-	if i.Component == "php" && m.phpHostOwner != "" {
-		for n := range m.state.Instances {
-			if m.state.Instances[n].ID == key {
-				m.state.Instances[n].LinkedNginxID, m.state.Instances[n].LinkedRun = m.phpHostOwner, m.phpHostRun
-			}
-		}
-	}
 	transferred = true
 	m.mu.Unlock()
-	if i.Component == "php" {
-		proc.runtimeServer, err = servePHPRuntime(m, i, proc)
-	} else if i.Component == "nginx" && m.serviceHost {
+	if i.Component == "nginx" && m.serviceHost {
 		proc.runtimeServer, err = serveNginxRuntime(m, i, proc)
 	}
 	if err != nil {
@@ -632,6 +630,16 @@ func (m *Manager) stopInstance(key string, internal bool) error {
 		return fmt.Errorf("实例正在变更，请稍后重试")
 	}
 	proc := m.processes[key]
+	if proc != nil && proc.stopPHP != nil {
+		proc.stopPHP()
+		m.mu.Unlock()
+		select {
+		case <-proc.done:
+			return nil
+		case <-time.After(8 * time.Second):
+			return fmt.Errorf("PHP 仍在退出，请查看日志")
+		}
+	}
 	if proc != nil {
 		delete(m.processes, key)
 	}
@@ -642,8 +650,8 @@ func (m *Manager) stopInstance(key string, internal bool) error {
 			if queryErr != nil {
 				return queryErr
 			}
-			if remote.Exists {
-				if internal && remote.Persistent {
+			if remote.Exists || remote.Status == "error" {
+				if internal && remote.Exists && remote.Persistent {
 					m.mu.Lock()
 					if m.remoteRestartOwners == nil {
 						m.remoteRestartOwners = map[string]phpRuntimeStatus{}

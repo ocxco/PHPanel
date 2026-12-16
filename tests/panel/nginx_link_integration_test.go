@@ -73,14 +73,7 @@ func TestNativeNginxPHPLinkAndReuse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := m.CreateInstance(first.ID, "prestarted", 19901)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q, err := m.CreateInstance(second.ID, "automatic", 19902)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p, q := instanceFromPackage(first), instanceFromPackage(second)
 	for _, i := range []Instance{p, q} {
 		instance := i
 		t.Cleanup(func() { _ = m.phpBackend().Stop(instance, "") })
@@ -105,6 +98,19 @@ func TestNativeNginxPHPLinkAndReuse(t *testing.T) {
 		t.Fatal("reused PHP restarted")
 	}
 	assertLinkedHTTP(t, a)
+	assertLinkedHTTP(t, b)
+	backend := m.phpBackend()
+	linked, err := backend.Query(q)
+	if err != nil || linked.Owner != n.ID || linked.Run == "" {
+		t.Fatalf("missing Nginx linkage: %+v, %v", linked, err)
+	}
+	killPHPWorker(t, linked.PID)
+	recovered := waitForPHPStatus(t, backend, q, func(s phpRuntimeStatus) bool {
+		return s.Exists && s.Status == "running" && s.PID > 0 && s.PID != linked.PID
+	})
+	if recovered.Owner != linked.Owner || recovered.Run != linked.Run {
+		t.Fatalf("PHP-CGI recovery changed Nginx linkage: %+v", recovered)
+	}
 	assertLinkedHTTP(t, b)
 	report, err := m.GetPHPExtensions(q.ID)
 	if err != nil || !report.Running || !report.RuntimeKnown {
@@ -157,14 +163,7 @@ func TestNativeNginxServicePHPLinkSurvivesGUIAndNginxStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := m.CreateInstance(first.ID, "manual reused", 19911)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q, err := m.CreateInstance(second.ID, "service automatic", 19912)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p, q := instanceFromPackage(first), instanceFromPackage(second)
 	for _, i := range []Instance{p, q} {
 		instance := i
 		t.Cleanup(func() { _ = m.phpBackend().Stop(instance, "") })
@@ -215,6 +214,18 @@ func TestNativeNginxServicePHPLinkSurvivesGUIAndNginxStop(t *testing.T) {
 	assertLinkedHTTP(t, b)
 	m.Close()
 	assertLinkedHTTP(t, a)
+	assertLinkedHTTP(t, b)
+	linked, err := m.phpBackend().Query(q)
+	if err != nil || !linked.Protected {
+		t.Fatalf("system service did not protect linked PHP: %+v, %v", linked, err)
+	}
+	killPHPWorker(t, linked.PID)
+	recovered := waitForPHPStatus(t, m.phpBackend(), q, func(s phpRuntimeStatus) bool {
+		return s.Exists && s.Status == "running" && s.PID > 0 && s.PID != linked.PID
+	})
+	if !recovered.Protected || recovered.Owner != n.ID || recovered.Run != linked.Run {
+		t.Fatalf("service PHP-CGI recovery changed ownership: %+v", recovered)
+	}
 	assertLinkedHTTP(t, b)
 	status, _ := m.phpBackend().Query(p)
 	if status.PID != before.PID || !status.Protected {

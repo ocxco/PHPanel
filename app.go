@@ -17,6 +17,7 @@ type App struct {
 	explicitDataRoot string
 	elevation        *elevationController
 	elevationResume  *elevationRequest
+	updates          *appUpdateController
 	ctx              context.Context
 	manager          *panel.Manager
 	initErr          error
@@ -72,6 +73,7 @@ func (a *App) startup(ctx context.Context) {
 		}
 		a.manager.SetChangeHandler(func() { runtime.EventsEmit(a.ctx, "panel:changed") })
 		a.manager.StartCatalogUpdater(ctx)
+		a.startAppUpdates(ctx)
 	}
 }
 func (a *App) shutdown(context.Context) {
@@ -83,6 +85,7 @@ func (a *App) shutdown(context.Context) {
 	if tray != nil {
 		tray.Close()
 	}
+	a.stopAppUpdates()
 	if a.manager != nil {
 		a.manager.SetChangeHandler(nil)
 		a.manager.Close()
@@ -210,6 +213,12 @@ func (a *App) StartInstance(id string) error {
 		return err
 	}
 	return a.manager.StartInstance(id)
+}
+func (a *App) RestartInstance(id string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.manager.RestartInstance(id)
 }
 func (a *App) SaveNginxLinkOptions(id string, autoPHP, stopPHP bool) error {
 	if err := a.ready(); err != nil {

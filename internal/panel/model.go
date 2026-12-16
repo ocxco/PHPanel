@@ -100,14 +100,16 @@ type Task struct {
 	CreatedAt         string                `json:"createdAt"`
 }
 type Settings struct {
-	System             SystemSettings `json:"system"`
-	ThemeMode          string         `json:"themeMode"`
-	ProxyMode          string         `json:"proxyMode"`
-	ProxyURL           string         `json:"proxyUrl"`
-	SourceMode         string         `json:"sourceMode"`
-	CatalogAutoUpdate  bool           `json:"catalogAutoUpdate"`
-	CatalogUpdateHours int            `json:"catalogUpdateHours"`
-	CatalogURLs        []string       `json:"catalogUrls"`
+	System               SystemSettings `json:"system"`
+	ThemeMode            string         `json:"themeMode"`
+	ProxyMode            string         `json:"proxyMode"`
+	ProxyURL             string         `json:"proxyUrl"`
+	SourceMode           string         `json:"sourceMode"`
+	AutoUpdate           bool           `json:"autoUpdate"`
+	AutoUpdateConfigured bool           `json:"autoUpdateConfigured,omitempty"`
+	CatalogAutoUpdate    bool           `json:"catalogAutoUpdate"`
+	CatalogUpdateHours   int            `json:"catalogUpdateHours"`
+	CatalogURLs          []string       `json:"catalogUrls"`
 }
 type SystemSettings struct {
 	AutoStart              bool   `json:"autoStart"`
