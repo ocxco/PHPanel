@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -87,7 +88,11 @@ func desktopStartHidden(settings panel.SystemSettings, elevatedRestart bool) boo
 	return settings.StartMinimized && !elevatedRestart
 }
 func desktopInstanceID(root string) string {
-	hash := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(root))))
+	key := filepath.Clean(root)
+	if goruntime.GOOS == "windows" {
+		key = strings.ToLower(key)
+	}
+	hash := sha256.Sum256([]byte(key))
 	return fmt.Sprintf("PHPanel-%x", hash[:16])
 }
 func (d *desktopController) beforeClose(settings panel.SystemSettings) bool {

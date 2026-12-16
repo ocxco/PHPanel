@@ -97,7 +97,7 @@ func (m *Manager) ResolveLocation(kind, key string) (Location, error) {
 				break
 			}
 			if a.ID == artifactID && validHash(a.SHA256) {
-				target = filepath.Join(state.Root, "downloads", "cache", a.SHA256+".zip")
+				target = filepath.Join(state.Root, "downloads", "cache", a.SHA256+artifactArchiveExtension(a))
 				file = true
 				break
 			}

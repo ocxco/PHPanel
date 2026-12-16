@@ -11,6 +11,8 @@ export type Artifact = {
   sources: Source[];
   signatureUrl?: string;
   signatureAuthority?: string;
+  archiveFormat?: string;
+  os?: string;
 };
 export type Package = {
   id: string;
@@ -148,7 +150,8 @@ declare global {
   }
 }
 export const desktop = () => Boolean(window.go?.main?.App);
-export type PrivilegeStatus = {elevated: boolean; returnView?: string; instanceId?: string; serviceAutoStart?: boolean};
+export type PrivilegeStatus = {elevated: boolean; elevationSupported?: boolean; returnView?: string; instanceId?: string; serviceAutoStart?: boolean};
+export type PlatformInfo = {os: string; arch: string; label: string; archiveFilter: string; extensionFilter: string; elevationSupported: boolean};
 export type AdminRequiredDetail = {instanceId: string; serviceAutoStart?: boolean};
 export async function call<T = void>(
   method: string,

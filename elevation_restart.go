@@ -30,10 +30,11 @@ type elevationRequest struct {
 	WebviewProfile    string `json:"webviewProfile,omitempty"`
 }
 type PrivilegeStatus struct {
-	Elevated         bool   `json:"elevated"`
-	ReturnView       string `json:"returnView,omitempty"`
-	InstanceID       string `json:"instanceId,omitempty"`
-	ServiceAutoStart *bool  `json:"serviceAutoStart,omitempty"`
+	Elevated           bool   `json:"elevated"`
+	ElevationSupported bool   `json:"elevationSupported"`
+	ReturnView         string `json:"returnView,omitempty"`
+	InstanceID         string `json:"instanceId,omitempty"`
+	ServiceAutoStart   *bool  `json:"serviceAutoStart,omitempty"`
 }
 type ElevationResult struct {
 	Cancelled bool `json:"cancelled"`
@@ -137,7 +138,7 @@ func (c *elevationController) restart(executable string, request elevationReques
 }
 
 func (a *App) GetPrivilegeStatus() PrivilegeStatus {
-	status := PrivilegeStatus{Elevated: isProcessElevated()}
+	status := PrivilegeStatus{Elevated: isProcessElevated(), ElevationSupported: platformSupportsElevation()}
 	if a.elevationResume != nil {
 		status.ReturnView = a.elevationResume.ReturnView
 		status.InstanceID = a.elevationResume.InstanceID

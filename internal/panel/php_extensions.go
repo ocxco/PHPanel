@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -167,7 +168,7 @@ func parsePHPProbe(output []byte) (PHPProbe, error) {
 	return p, nil
 }
 func probePHP(p InstalledPackage, ini, scan string, workingDirectory ...string) (PHPProbe, string, error) {
-	exe := filepath.Join(filepath.Dir(p.Executable), "php.exe")
+	exe := filepath.Join(filepath.Dir(p.Executable), phpCLIName())
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	args := []string{"-n", "-r", phpDiagnostic}
@@ -189,7 +190,7 @@ func probePHP(p InstalledPackage, ini, scan string, workingDirectory ...string) 
 	cmd.Stderr = &warnings
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
-		return PHPProbe{}, "", fmt.Errorf("无法检测 PHP，请检查 php.exe 和 VC++ 运行库: %w", err)
+		return PHPProbe{}, "", fmt.Errorf("无法检测 PHP，请检查 PHP 命令程序和运行库: %w", err)
 	}
 	guard, err := guardProcess(cmd)
 	if err != nil {
@@ -387,7 +388,9 @@ func phpDirectives(body []byte) []phpDirective {
 func phpModuleName(value string) string {
 	value = strings.ToLower(strings.ReplaceAll(value, "\\", "/"))
 	value = filepath.Base(value)
-	value = strings.TrimSuffix(strings.TrimPrefix(value, "php_"), ".dll")
+	value = strings.TrimSuffix(value, ".dll")
+	value = strings.TrimSuffix(value, ".so")
+	value = strings.TrimPrefix(value, "php_")
 	switch value {
 	case "gd2":
 		return "gd"
@@ -409,13 +412,13 @@ func phpInventory(p InstalledPackage, base PHPProbe, set phpINISet, installed ..
 	for name, version := range base.Modules {
 		rows[name] = PHPExtension{Name: name, Description: extensionDescription(name), Kind: "builtin", Configured: true, Version: version, Source: "PHP 内置", Dependencies: []string{}}
 	}
-	dir := filepath.Join(filepath.Dir(p.Executable), "ext")
+	dir := phpExtensionDirectory(p)
 	files, err := os.ReadDir(dir)
-	if err != nil {
+	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
 	for _, f := range files {
-		if f.IsDir() || !strings.HasSuffix(strings.ToLower(f.Name()), ".dll") {
+		if f.IsDir() || !isPHPModuleFilename(f.Name()) {
 			continue
 		}
 		name := phpModuleName(f.Name())
@@ -430,19 +433,21 @@ func phpInventory(p InstalledPackage, base PHPProbe, set phpINISet, installed ..
 			kind = "zend"
 		}
 		deps := []string{}
-		if binary, err := pe.Open(filepath.Join(dir, f.Name())); err == nil {
-			imports, _ := binary.ImportedLibraries()
-			binary.Close()
-			for _, lib := range imports {
-				if strings.HasPrefix(strings.ToLower(lib), "php_") && !strings.HasPrefix(strings.ToLower(lib), "php_ts") {
-					dep := phpModuleName(lib)
-					if _, err := os.Stat(filepath.Join(dir, lib)); err == nil && dep != name {
-						deps = append(deps, dep)
+		if runtime.GOOS == "windows" {
+			if binary, err := pe.Open(filepath.Join(dir, f.Name())); err == nil {
+				imports, _ := binary.ImportedLibraries()
+				binary.Close()
+				for _, lib := range imports {
+					if strings.HasPrefix(strings.ToLower(lib), "php_") && !strings.HasPrefix(strings.ToLower(lib), "php_ts") {
+						dep := phpModuleName(lib)
+						if _, err := os.Stat(filepath.Join(dir, lib)); err == nil && dep != name {
+							deps = append(deps, dep)
+						}
 					}
 				}
 			}
 		}
-		rows[name] = PHPExtension{Name: name, Description: extensionDescription(name), Kind: kind, Filename: f.Name(), Editable: true, Source: "随包 / 本地 DLL", Dependencies: deps}
+		rows[name] = PHPExtension{Name: name, Description: extensionDescription(name), Kind: kind, Filename: f.Name(), Editable: true, Source: phpExtensionSourceLabel(), Dependencies: deps}
 	}
 	inspect := func(source string, body []byte, manual bool) {
 		for _, d := range phpDirectives(body) {

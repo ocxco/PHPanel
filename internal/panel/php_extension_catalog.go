@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -16,6 +17,9 @@ import (
 var extensionSeedJSON []byte
 
 func extensionSeed() []PHPExtensionArtifact {
+	if runtime.GOOS != "windows" {
+		return []PHPExtensionArtifact{}
+	}
 	items := []PHPExtensionArtifact{}
 	_ = json.Unmarshal(extensionSeedJSON, &items)
 	return items
@@ -109,6 +113,20 @@ func (m *Manager) phpOnlineExtensions(key, name, channel string, refresh bool) (
 	release()
 	if err != nil {
 		return PHPOnlineExtensions{}, err
+	}
+	if runtime.GOOS != "windows" {
+		report := PHPOnlineExtensions{Query: name, ReleaseChannel: channel, Version: base.Version, Build: base.Build, ZendBuild: base.ZendBuild, Items: []PHPExtensionArtifact{}, Warnings: []string{"当前系统不提供在线预编译扩展目录；请在搜索结果中导入与当前 PHP ABI 匹配的 .so 扩展，或通过系统包管理器安装"}}
+		if name != "" {
+			info := phpExtensionInfo(name)
+			report.Extension = &info
+			report.Items = []PHPExtensionArtifact{{
+				ID: "php-extension-local-" + name + "-" + base.Version, Name: name, Version: "local",
+				ReleaseChannel: phpExtensionReleaseChannel("0.0.0"), PHPBranch: phpBranch(base.Version), ThreadSafe: base.ThreadSafe, Bits: base.Bits,
+				Compiler: phpCompiler(base.Build), Kind: info.Kind, Format: extensionBinaryFormat, Publisher: "本地导入", Verification: "本地导入并校验实际加载",
+				Sources: []Source{},
+			}}
+		}
+		return report, nil
 	}
 	buildKey := extensionBuildKey(base)
 	state := m.Snapshot()

@@ -1,93 +1,15 @@
 package panel
 
 import (
-	"archive/zip"
 	"context"
-	"debug/pe"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
 func executableName(component string) string {
-	switch component {
-	case "php":
-		return "php-cgi.exe"
-	case "nginx":
-		return "nginx.exe"
-	case "mysql":
-		return "mysqld.exe"
-	case "redis":
-		return "redis-server.exe"
-	}
-	return ""
-}
-func extractZIP(archive, dest string) error {
-	reader, err := zip.OpenReader(archive)
-	if err != nil {
-		return fmt.Errorf("无法读取 ZIP: %w", err)
-	}
-	defer reader.Close()
-	if len(reader.File) > 40000 {
-		return fmt.Errorf("安装包包含过多文件")
-	}
-	var total uint64
-	for _, f := range reader.File {
-		name := strings.ReplaceAll(f.Name, "\\", "/")
-		if strings.HasPrefix(name, "/") || strings.ContainsAny(name, ":\x00") || f.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("拒绝不安全的归档条目: %s", f.Name)
-		}
-		for _, segment := range strings.Split(name, "/") {
-			if segment == ".." || strings.HasSuffix(segment, ".") || strings.HasSuffix(segment, " ") {
-				return fmt.Errorf("拒绝越界或无效的归档路径")
-			}
-			base := strings.ToUpper(strings.Split(segment, ".")[0])
-			if base == "CON" || base == "PRN" || base == "AUX" || base == "NUL" || len(base) == 4 && ((strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) && base[3] >= '1' && base[3] <= '9') {
-				return fmt.Errorf("拒绝 Windows 保留文件名")
-			}
-		}
-		target := filepath.Join(dest, filepath.FromSlash(name))
-		if !within(dest, target) {
-			return fmt.Errorf("归档路径越界")
-		}
-		total += f.UncompressedSize64
-		if total > 4<<30 {
-			return fmt.Errorf("解压后超过 4 GiB 上限")
-		}
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0700); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
-			return err
-		}
-		input, err := f.Open()
-		if err != nil {
-			return err
-		}
-		output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			input.Close()
-			return err
-		}
-		_, copyErr := io.Copy(output, io.LimitReader(input, int64(f.UncompressedSize64)+1))
-		inputErr := input.Close()
-		outputErr := output.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		if inputErr != nil {
-			return inputErr
-		}
-		if outputErr != nil {
-			return outputErr
-		}
-	}
-	return nil
+	return runtimeExecutableName(component)
 }
 func findExecutable(root, component string) (string, error) {
 	name := executableName(component)
@@ -107,13 +29,8 @@ func findExecutable(root, component string) (string, error) {
 	if len(paths) != 1 {
 		return "", fmt.Errorf("安装包需要包含唯一的 %s，实际找到 %d 个", name, len(paths))
 	}
-	binary, err := pe.Open(paths[0])
-	if err != nil {
-		return "", fmt.Errorf("%s 不是有效的 Windows 可执行文件", name)
-	}
-	defer binary.Close()
-	if binary.Machine != pe.IMAGE_FILE_MACHINE_AMD64 && !(component == "nginx" && binary.Machine == pe.IMAGE_FILE_MACHINE_I386) {
-		return "", fmt.Errorf("首版需要 Windows x64 安装包")
+	if err := validateRuntimeBinary(paths[0], component); err != nil {
+		return "", err
 	}
 	return paths[0], nil
 }
@@ -162,7 +79,7 @@ func (m *Manager) installZIPContext(ctx context.Context, a Artifact, archive str
 		return InstalledPackage{}, err
 	}
 	defer os.RemoveAll(stage)
-	if err := extractZIP(archive, stage); err != nil {
+	if err := extractArchive(archive, stage); err != nil {
 		return InstalledPackage{}, err
 	}
 	exe, err := findExecutable(stage, a.Component)
@@ -229,7 +146,7 @@ func (m *Manager) ImportArchive(component, version, path, expectedHash string) (
 	if expectedHash != "" {
 		verification = "本地导入 · 已核对用户摘要"
 	}
-	return m.installZIP(Artifact{Component: component, Version: version, Publisher: "本地导入", SHA256: expectedHash, Verification: verification}, path)
+	return m.installZIP(Artifact{Component: component, Version: version, Publisher: "本地导入", SHA256: expectedHash, Verification: verification, ArchiveFormat: archiveFormatFromPath(path)}, path)
 }
 func (m *Manager) RemovePackage(key string) error {
 	m.mu.Lock()

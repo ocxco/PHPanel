@@ -19,7 +19,7 @@ func resolveDataRoot(executable, override string) (string, error) {
 	if override != "" {
 		return override, nil
 	}
-	return filepath.Abs(filepath.Dir(executable))
+	return defaultDataRoot(executable)
 }
 func resolveWebviewProfile(executable, root, override string) string {
 	if override != "" {

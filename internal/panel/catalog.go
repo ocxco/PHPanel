@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -17,10 +18,30 @@ import (
 //go:embed catalog.seed.json
 var catalogJSON []byte
 
+func artifactPlatformSupported(a Artifact) bool {
+	if a.OS != "" {
+		return strings.EqualFold(a.OS, runtime.GOOS)
+	}
+	if runtime.GOOS == "windows" {
+		return true
+	}
+	text := strings.ToLower(a.Build + " " + a.Publisher + " " + a.Verification)
+	for _, source := range a.Sources {
+		text += " " + strings.ToLower(source.URL)
+	}
+	return strings.Contains(text, "linux") || strings.Contains(text, ".tar.gz") || strings.Contains(text, ".tgz") || strings.Contains(text, ".tar.xz") || strings.Contains(text, ".txz") || strings.Contains(text, ".so")
+}
+
 func seedCatalog() []Artifact {
 	var items []Artifact
 	_ = json.Unmarshal(catalogJSON, &items)
-	return items
+	filtered := items[:0]
+	for _, item := range items {
+		if artifactPlatformSupported(item) {
+			filtered = append(filtered, item)
+		}
+	}
+	return filtered
 }
 
 // New releases of PHPanel may add verified artifacts. Stored user catalogues
@@ -93,6 +114,13 @@ func validateArtifact(a Artifact) error {
 	if len(a.Sources) == 0 || len(a.Sources) > 12 {
 		return fmt.Errorf("请提供 1–12 个相同安装包的下载来源")
 	}
+	if !artifactPlatformSupported(a) {
+		return fmt.Errorf("此安装包不适用于当前操作系统")
+	}
+	format := artifactArchiveFormat(a)
+	if !archiveFormatSupported(format) || runtime.GOOS == "windows" && format != "zip" {
+		return fmt.Errorf("当前操作系统不支持此安装包格式")
+	}
 	for _, s := range a.Sources {
 		if !validLabel(s.Name) || !validURL(s.URL) {
 			return fmt.Errorf("来源名称或 HTTP(S) 地址无效（地址中不能包含用户名密码）")
@@ -102,6 +130,16 @@ func validateArtifact(a Artifact) error {
 }
 func (m *Manager) AddArtifact(a Artifact) error {
 	a.SHA256 = strings.ToLower(strings.TrimSpace(a.SHA256))
+	if a.Build == "" {
+		if runtime.GOOS == "windows" {
+			a.Build = "Windows x64"
+		} else {
+			a.Build = runtime.GOOS + " " + runtime.GOARCH
+		}
+	}
+	if a.OS == "" && runtime.GOOS != "windows" {
+		a.OS = runtime.GOOS
+	}
 	if err := validateArtifact(a); err != nil {
 		return err
 	}
@@ -111,9 +149,6 @@ func (m *Manager) AddArtifact(a Artifact) error {
 	}
 	if a.Verification == "" {
 		a.Verification = "用户提供 SHA-256"
-	}
-	if a.Build == "" {
-		a.Build = "Windows x64"
 	}
 	return m.change(func(s *State) error {
 		for i := range s.Artifacts {

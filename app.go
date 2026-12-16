@@ -5,11 +5,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"phpanel/internal/panel"
 )
+
+type PlatformInfo struct {
+	OS                 string `json:"os"`
+	Arch               string `json:"arch"`
+	Label              string `json:"label"`
+	ArchiveFilter      string `json:"archiveFilter"`
+	ExtensionFilter    string `json:"extensionFilter"`
+	ElevationSupported bool   `json:"elevationSupported"`
+}
 
 type App struct {
 	desktop          *desktopController
@@ -24,6 +34,10 @@ type App struct {
 }
 
 func NewApp() *App { a := &App{}; a.configureDesktop(); a.configureElevation(); return a }
+
+func (a *App) GetPlatformInfo() PlatformInfo {
+	return PlatformInfo{OS: goruntime.GOOS, Arch: goruntime.GOARCH, Label: platformLabel(), ArchiveFilter: platformArchiveFilter(), ExtensionFilter: extensionImportFilter(), ElevationSupported: platformSupportsElevation()}
+}
 func (a *App) startup(ctx context.Context) {
 	defer close(a.desktop.startupReady)
 	a.ctx = ctx
@@ -193,7 +207,7 @@ func (a *App) ImportArchive(component, version, expectedHash string) (panel.Inst
 	if err := a.ready(); err != nil {
 		return panel.InstalledPackage{}, err
 	}
-	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "导入 Windows ZIP 安装包", Filters: []runtime.FileFilter{{DisplayName: "ZIP 安装包", Pattern: "*.zip"}}})
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "导入 " + platformLabel() + " 安装包", Filters: []runtime.FileFilter{{DisplayName: "安装包", Pattern: platformArchiveFilter()}}})
 	if err != nil {
 		return panel.InstalledPackage{}, err
 	}
@@ -362,7 +376,7 @@ func (a *App) ImportPHPExtension(id, artifactID, revision string, enable bool) (
 	if err := a.ready(); err != nil {
 		return "", err
 	}
-	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "导入 PHP 扩展 DLL 或 ZIP", Filters: []runtime.FileFilter{{DisplayName: "PHP 扩展", Pattern: "*.dll;*.zip"}}})
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: extensionImportTitle(), Filters: []runtime.FileFilter{{DisplayName: "PHP 扩展", Pattern: extensionImportFilter()}}})
 	if err != nil {
 		return "", err
 	}

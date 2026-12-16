@@ -221,7 +221,7 @@ func (m *Manager) migrateFlatExtensions() error {
 				return err
 			}
 			for _, entry := range entries {
-				if !entry.IsDir() && strings.EqualFold(filepath.Ext(entry.Name()), ".dll") {
+				if !entry.IsDir() && isPHPModuleFilename(entry.Name()) {
 					source := filepath.Join(oldDir, entry.Name())
 					real, err := PhysicalPath(source)
 					if err != nil || !samePHPPath(real, source) {

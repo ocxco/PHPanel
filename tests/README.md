@@ -18,6 +18,14 @@
 .\tests\run.ps1 -Filter 'TestManagedUserPath|TestInstancePort'
 ```
 
+Linux 环境使用 `tests/run.sh`（需要 `python3` 生成 overlay），例如只运行 Linux 平台测试：
+
+```bash
+bash tests/run.sh -run 'TestLinux' -v
+```
+
+Linux 平台测试覆盖 tar/tar.gz/tar.xz 导入、ELF 校验、systemd 单元、XDG 登录启动、Linux PATH 文件和归档自动更新。
+
 可选真实组件集成测试使用隔离目录，禁止使用用户实例做删除/改端口测试。设置环境变量指向相应可信安装包或本地测试文件后运行：
 
 ```powershell

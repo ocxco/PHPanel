@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -35,7 +36,11 @@ func systemServiceName(root string, i Instance) string {
 	if i.ServiceName != "" {
 		return i.ServiceName
 	}
-	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(root)) + "\x00" + i.ID))
+	rootKey := filepath.Clean(root)
+	if runtime.GOOS == "windows" {
+		rootKey = strings.ToLower(rootKey)
+	}
+	sum := sha256.Sum256([]byte(rootKey + "\x00" + i.ID))
 	return fmt.Sprintf("PHPanel-%s-%x", i.Component, sum[:8])
 }
 
@@ -44,7 +49,7 @@ func serviceHelperPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(filepath.Dir(exe), "phpanel-service.exe"), nil
+	return filepath.Join(filepath.Dir(exe), serviceHelperName()), nil
 }
 
 func (m *Manager) backendLocked() systemServiceBackend {
@@ -160,7 +165,7 @@ func (m *Manager) RegisterSystemService(key string, autoStart bool) error {
 	}
 	backend := m.backendLocked()
 	if backend == nil {
-		return fmt.Errorf("系统服务仅适用于 Windows")
+		return fmt.Errorf("当前系统不支持系统服务")
 	}
 	if err = backend.Install(i, autoStart); err != nil {
 		return err
@@ -220,7 +225,7 @@ func (m *Manager) changeSystemService(key string, action func(systemServiceBacke
 	backend := m.backendLocked()
 	if backend == nil {
 		finish()
-		return fmt.Errorf("系统服务仅适用于 Windows")
+		return fmt.Errorf("当前系统不支持系统服务")
 	}
 	err = action(backend, i)
 	finish()

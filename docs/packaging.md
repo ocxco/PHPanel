@@ -86,6 +86,16 @@ Portable 依赖本机 WebView2 Runtime，不自动执行依赖安装程序。
 发行验证可以只读解压 ZIP/NSIS 检查文件内容及版本；完整的安装、升级、卸载和 WebView2 依赖安装需在干净的 Windows 测试环境中验证。
 
 
+## Linux 发行包
+
+Linux x64 使用 `bash scripts/package-linux.sh --version 0.1.0` 构建。Ubuntu 22.04 上需安装 Go 1.24+、Node.js 20+、Wails CLI 2.11.0、`build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.0-dev`。
+
+```bash
+bash scripts/package-linux.sh --version 0.1.0
+```
+
+产物为 `dist/PHPanel-0.1.0-linux-x64.tar.gz` 与 `PHPanel-0.1.0-linux-x64-SHA256SUMS.txt`。归档包含 `PHPanel`、`phpanel-cli`、`phpanel-service`、`README.md` 和 `portable.flag`；不包含 docs 和运行数据。Linux 归档是便携式分发，解压到用户可写目录即可运行和自动更新。更多说明见 [Linux 版本](linux.md)。
+
 ## 应用自动更新
 
 正式构建时传入的 `-Version` 必须与 `frontend/package.json` 中的 `version` 一致，客户端据此判断版本新旧。推送一个对应版本的 `v*` 标签后，`.github/workflows/release.yml` 会生成并上传安装版、便携版和 SHA-256 清单；不要重命名这些资产，客户端按固定名称匹配并通过清单校验下载文件。
@@ -94,6 +104,7 @@ Portable 依赖本机 WebView2 Runtime，不自动执行依赖安装程序。
 
 - 安装版使用 `PHPanel-<版本>-windows-x64-setup.exe`，退出后静默安装并重新打开。
 - 便携版使用 `PHPanel-<版本>-windows-x64-portable.zip`，只替换 `PHPanel.exe`、`phpanel-cli.exe` 和 `phpanel-service.exe`，保留 `portable.flag`、运行环境和数据。
+- Linux 使用 `PHPanel-<版本>-linux-x64.tar.gz`，只替换 `PHPanel`、`phpanel-cli` 和 `phpanel-service`，保留 `portable.flag`、运行环境和数据。
 - 从源码或构建目录直接运行属于开发运行方式。它仍可检查版本和查看发行说明，自动安装按钮会引导到 GitHub 发行页。
 - 更新包先写入临时 `.part` 文件，大小和 SHA-256 均匹配发行清单后才可安装。失败时临时更新进程会重新打开旧版本并保存原因，关于页可重新下载或重试。
 - 草稿和预发布版本不会用于稳定版自动更新。如果系统服务仍占用安装目录中的程序文件，更新会失败并保留旧版；停止并注销占用这些文件的系统服务后重试。

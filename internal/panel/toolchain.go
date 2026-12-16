@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -37,22 +38,28 @@ type CLIInvocation struct {
 	Env        []string
 }
 
+func pathEntry(value string) string {
+	if runtime.GOOS == "windows" {
+		return strings.Trim(strings.TrimSpace(value), "\"")
+	}
+	return value
+}
 func prependManagedUserPath(existing, dir string) string {
 	items := []string{dir}
-	for _, part := range strings.Split(existing, ";") {
+	for _, part := range strings.Split(existing, string(os.PathListSeparator)) {
 		if strings.TrimSpace(part) == "" {
 			continue
 		}
-		if samePHPPath(strings.Trim(strings.TrimSpace(part), "\""), dir) {
+		if samePHPPath(pathEntry(part), dir) {
 			continue
 		}
 		items = append(items, part)
 	}
-	return strings.Join(items, ";")
+	return strings.Join(items, string(os.PathListSeparator))
 }
 func pathHasDirectory(value, dir string) bool {
-	for _, part := range strings.Split(value, ";") {
-		if samePHPPath(strings.Trim(strings.TrimSpace(part), "\""), dir) {
+	for _, part := range strings.Split(value, string(os.PathListSeparator)) {
+		if samePHPPath(pathEntry(part), dir) {
 			return true
 		}
 	}
@@ -60,15 +67,15 @@ func pathHasDirectory(value, dir string) bool {
 }
 func removeManagedUserPath(existing, dir string) string {
 	items := []string{}
-	for _, part := range strings.Split(existing, ";") {
-		if !samePHPPath(strings.Trim(strings.TrimSpace(part), "\""), dir) {
+	for _, part := range strings.Split(existing, string(os.PathListSeparator)) {
+		if !samePHPPath(pathEntry(part), dir) {
 			items = append(items, part)
 		}
 	}
-	return strings.Join(items, ";")
+	return strings.Join(items, string(os.PathListSeparator))
 }
 func cliEntryExists(dir, name string) bool {
-	info, err := os.Stat(filepath.Join(dir, name+".exe"))
+	info, err := os.Stat(filepath.Join(dir, commandEntryName(name)))
 	return err == nil && info.Mode().IsRegular()
 }
 func (m *Manager) pathAccess() (func() (string, string, error), func(string) error) {
@@ -115,20 +122,24 @@ func (m *Manager) GetCLIStatus() (CLIStatus, error) {
 	status.UserPathEnabled = pathHasDirectory(user, status.Directory)
 	status.PHPPathEnabled = status.UserPathEnabled && cliEntryExists(status.Directory, "php")
 	status.ComposerPathEnabled = status.UserPathEnabled && status.ComposerInstalled && cliEntryExists(status.Directory, "composer")
-	for _, entry := range strings.Split(system, ";") {
-		entry = strings.Trim(strings.TrimSpace(entry), "\"")
-		entry = regexp.MustCompile(`%([^%]+)%`).ReplaceAllStringFunc(entry, func(token string) string {
-			if value, ok := os.LookupEnv(strings.Trim(token, "%")); ok {
-				return value
+	for _, entry := range strings.Split(system, string(os.PathListSeparator)) {
+		entry = pathEntry(entry)
+		if runtime.GOOS == "windows" {
+			entry = regexp.MustCompile(`%([^%]+)%`).ReplaceAllStringFunc(entry, func(token string) string {
+				if value, ok := os.LookupEnv(strings.Trim(token, "%")); ok {
+					return value
+				}
+				return token
+			})
+			if entry == "" || strings.Contains(entry, "%") {
+				continue
 			}
-			return token
-		})
-		if entry == "" || strings.Contains(entry, "%") {
+		} else if entry == "" {
 			continue
 		}
-		for _, file := range []string{"php.exe", "php.cmd", "php.bat", "composer.exe", "composer.cmd", "composer.bat"} {
+		for _, file := range phpSearchExecutableNames() {
 			if _, err := os.Stat(filepath.Join(entry, file)); err == nil && !samePHPPath(entry, status.Directory) {
-				status.Warning = "系统 PATH 中存在 PHP 或 Composer，它可能优先于用户 PATH。PHPanel 只修改当前用户 PATH；可直接使用命令入口目录中的程序，或自行调整系统级冲突。"
+				status.Warning = "系统 PATH 中存在 PHP 或 Composer，它可能优先于用户 PATH。PHPanel 只修改当前用户 PATH 配置；可直接使用命令入口目录中的程序，或自行调整系统级冲突。"
 				return status, nil
 			}
 		}
@@ -142,11 +153,11 @@ func (m *Manager) cliSource() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		source = filepath.Join(filepath.Dir(exe), "phpanel-cli.exe")
+		source = filepath.Join(filepath.Dir(exe), cliHelperName())
 	}
 	info, err := os.Stat(source)
 	if err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("缺少命令入口程序 phpanel-cli.exe，请使用完整构建包")
+		return "", fmt.Errorf("缺少命令入口程序 %s，请使用完整构建包", cliHelperName())
 	}
 	return source, nil
 }
@@ -166,7 +177,7 @@ func (m *Manager) ensureCLIEntries(names ...string) error {
 		if name != "php" && name != "composer" {
 			return fmt.Errorf("未知命令入口")
 		}
-		dest := filepath.Join(dir, name+".exe")
+		dest := filepath.Join(dir, commandEntryName(name))
 		hash, _ := fileHash(source)
 		current, _ := fileHash(dest)
 		if current == hash {
@@ -184,6 +195,7 @@ func (m *Manager) ensureCLIEntries(names ...string) error {
 		temp := out.Name()
 		_, copyErr := out.ReadFrom(input)
 		input.Close()
+		chmodErr := os.Chmod(temp, 0755)
 		closeErr := out.Close()
 		if copyErr != nil {
 			_ = os.Remove(temp)
@@ -192,6 +204,10 @@ func (m *Manager) ensureCLIEntries(names ...string) error {
 		if closeErr != nil {
 			_ = os.Remove(temp)
 			return closeErr
+		}
+		if chmodErr != nil {
+			_ = os.Remove(temp)
+			return chmodErr
 		}
 		if err = os.Rename(temp, dest); err != nil {
 			_ = os.Remove(temp)
@@ -208,8 +224,8 @@ func (m *Manager) SelectCLIPHP(key string, enablePath bool) (CLIStatus, error) {
 		return CLIStatus{}, err
 	}
 	defer release()
-	if _, err = os.Stat(filepath.Join(filepath.Dir(p.Executable), "php.exe")); err != nil {
-		return CLIStatus{}, fmt.Errorf("此 PHP 包没有 php.exe")
+	if _, err = os.Stat(filepath.Join(filepath.Dir(p.Executable), phpCLIName())); err != nil {
+		return CLIStatus{}, fmt.Errorf("此 PHP 包缺少 %s", phpCLIName())
 	}
 	if _, err = readPHPINI(i); err != nil {
 		return CLIStatus{}, err
@@ -222,7 +238,7 @@ func (m *Manager) SelectCLIPHP(key string, enablePath bool) (CLIStatus, error) {
 	committed := false
 	defer func() {
 		if !committed && !phpWasPresent {
-			_ = os.Remove(filepath.Join(m.root, "cli", "php.exe"))
+			_ = os.Remove(filepath.Join(m.root, "cli", commandEntryName("php")))
 		}
 	}()
 	if err = m.ensureCLIEntries(commands...); err != nil {
@@ -243,7 +259,7 @@ func (m *Manager) SelectCLIPHP(key string, enablePath bool) (CLIStatus, error) {
 			changed = true
 		}
 	}
-	entryHash, _ := fileHash(filepath.Join(m.root, "cli", "php.exe"))
+	entryHash, _ := fileHash(filepath.Join(m.root, "cli", commandEntryName("php")))
 	if err = m.change(func(s *State) error {
 		s.Tools.PHPPackageID = key
 		s.Tools.PHPInstanceID = key
@@ -287,7 +303,7 @@ func (m *Manager) EnableComposerPath() (CLIStatus, error) {
 	if err != nil || i.Component != "php" {
 		return status, fmt.Errorf("请重新选择 Composer 使用的 PHP 实例")
 	}
-	if _, err = os.Stat(filepath.Join(filepath.Dir(p.Executable), "php.exe")); err != nil {
+	if _, err = os.Stat(filepath.Join(filepath.Dir(p.Executable), phpCLIName())); err != nil {
 		return status, fmt.Errorf("Composer 使用的 PHP 文件缺失，请重新安装")
 	}
 	if _, err = readPHPINI(i); err != nil {
@@ -327,7 +343,7 @@ func (m *Manager) DisableCLIPHPPath() (CLIStatus, error) {
 	if err != nil {
 		return status, err
 	}
-	entry := filepath.Join(status.Directory, "php.exe")
+	entry := filepath.Join(status.Directory, commandEntryName("php"))
 	backup := ""
 	if cliEntryExists(status.Directory, "php") {
 		physicalDir, err := PhysicalPath(status.Directory)
@@ -350,7 +366,7 @@ func (m *Manager) DisableCLIPHPPath() (CLIStatus, error) {
 			}
 		}
 		if hash != expected {
-			return status, fmt.Errorf("PHP 命令入口已被其它程序修改，原文件已保留，请检查 cli/php.exe")
+			return status, fmt.Errorf("PHP 命令入口已被其它程序修改，原文件已保留，请检查 cli 目录")
 		}
 		backup = filepath.Join(status.Directory, ".php-disable-"+id("entry"))
 		if err = os.Rename(entry, backup); err != nil {
@@ -419,7 +435,7 @@ func ResolveCLIInvocation(root, command string, args []string) (CLIInvocation, e
 		return CLIInvocation{}, fmt.Errorf("请在 PHPanel 中选择命令行 PHP 实例")
 	}
 	i := instanceFromPackage(p)
-	executable := filepath.Join(filepath.Dir(p.Executable), "php.exe")
+	executable := filepath.Join(filepath.Dir(p.Executable), phpCLIName())
 	ini := phpINIPath(i)
 	scan := phpConfDPath(i)
 	if _, err = os.Stat(executable); err != nil {

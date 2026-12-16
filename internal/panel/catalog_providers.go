@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -301,6 +302,16 @@ func remoteArtifacts(body []byte) ([]Artifact, error) {
 	for index := range document.Artifacts {
 		a := &document.Artifacts[index]
 		a.SHA256 = strings.ToLower(a.SHA256)
+		if a.Build == "" {
+			if runtime.GOOS == "windows" {
+				a.Build = "Windows x64"
+			} else {
+				a.Build = runtime.GOOS + " " + runtime.GOARCH
+			}
+		}
+		if a.OS == "" && runtime.GOOS != "windows" {
+			a.OS = runtime.GOOS
+		}
 		if err := validateArtifact(*a); err != nil {
 			return nil, fmt.Errorf("条目 %d: %w", index+1, err)
 		}
@@ -313,9 +324,6 @@ func remoteArtifacts(body []byte) ([]Artifact, error) {
 		}
 		if a.Publisher == "" {
 			a.Publisher = "自定义目录"
-		}
-		if a.Build == "" {
-			a.Build = "Windows x64"
 		}
 	}
 	return document.Artifacts, nil
@@ -330,7 +338,15 @@ func defaultProviders(settings Settings) []catalogProvider {
 			return parse(body)
 		}
 	}
-	providers := []catalogProvider{{"PHP", jsonProvider("https://downloads.php.net/~windows/releases/releases.json", phpArtifacts)}, {"Redis", jsonProvider("https://api.github.com/repos/redis-windows/redis-windows/releases?per_page=50", redisArtifacts)}, {"Nginx", jsonProvider("https://nginx.org/en/download.html", nginxArtifacts)}, {"MySQL", fetchMySQL}}
+	providers := []catalogProvider{}
+	if runtime.GOOS == "windows" {
+		providers = append(providers,
+			catalogProvider{"PHP", jsonProvider("https://downloads.php.net/~windows/releases/releases.json", phpArtifacts)},
+			catalogProvider{"Redis", jsonProvider("https://api.github.com/repos/redis-windows/redis-windows/releases?per_page=50", redisArtifacts)},
+			catalogProvider{"Nginx", jsonProvider("https://nginx.org/en/download.html", nginxArtifacts)},
+			catalogProvider{"MySQL", fetchMySQL},
+		)
+	}
 	for index, address := range settings.CatalogURLs {
 		providers = append(providers, catalogProvider{fmt.Sprintf("额外目录 %d", index+1), jsonProvider(address, remoteArtifacts)})
 	}

@@ -37,7 +37,7 @@ func phpBaseConfigBody(p InstalledPackage, i Instance) string {
 	b.WriteString("[PHP]\n")
 	b.WriteString("engine=On\nshort_open_tag=Off\nexpose_php=Off\ndisplay_errors=On\nlog_errors=On\n")
 	b.WriteString("error_log=" + quoted(filepath.Join(phpLogsDir(i), "php-error.log")) + "\n")
-	b.WriteString("extension_dir=\"ext\"\n")
+	b.WriteString("extension_dir=" + quoted(phpExtensionDirSetting(p)) + "\n")
 	b.WriteString("cgi.fix_pathinfo=0\ndate.timezone=Asia/Shanghai\nmemory_limit=256M\n")
 	b.WriteString("upload_tmp_dir=" + quoted(phpTempDir(i)) + "\n")
 	b.WriteString("session.save_path=" + quoted(phpTempDir(i)) + "\n")
@@ -48,9 +48,9 @@ func phpBaseConfigBody(p InstalledPackage, i Instance) string {
 	b.WriteString("[PHP]\n")
 	extDir := phpExtDir(p)
 	for _, name := range phpBaseExtensions {
-		dll := "php_" + name + ".dll"
-		if _, err := os.Stat(filepath.Join(extDir, dll)); err == nil {
-			b.WriteString("extension=\"" + dll + "\"\n")
+		file := phpModuleFilename(name)
+		if _, err := os.Stat(filepath.Join(extDir, file)); err == nil {
+			b.WriteString("extension=\"" + file + "\"\n")
 		}
 	}
 	b.WriteString("\n[opcache]\n")

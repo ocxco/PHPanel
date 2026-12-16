@@ -55,6 +55,7 @@ import {
   type CatalogStatus,
   type State,
   type PrivilegeStatus,
+  type PlatformInfo,
   type AdminRequiredDetail,
   type SystemSettings,
   type SystemStatus,
@@ -246,6 +247,7 @@ export default function App() {
     [search, setSearch] = useState(""),
     [page, setPage] = useState(0);
   const [privilege,setPrivilege]=useState<PrivilegeStatus>({elevated:false});
+  const [platformInfo,setPlatformInfo]=useState<PlatformInfo>({os:"",arch:"",label:desktop()?"桌面程序":"浏览器预览",archiveFilter:"*.zip",extensionFilter:"*.dll;*.zip",elevationSupported:true});
   const [restartResume,setRestartResume]=useState<PrivilegeStatus>();
   const [restoredDraft,setRestoredDraft]=useState<AdminRequiredDetail>();
   const [elevationPrompt,setElevationPrompt]=useState<(AdminRequiredDetail & {view:View;elevated:boolean})>();
@@ -261,6 +263,10 @@ export default function App() {
     }).catch(() => {});
     return () => { active = false; unsubscribe?.(); };
   }, []);
+  useEffect(()=>{
+    if(!desktop())return;
+    void call<PlatformInfo>("GetPlatformInfo").then(setPlatformInfo).catch(()=>{});
+  },[]);
   useEffect(()=>{
     if(!desktop())return;
     void call<PrivilegeStatus>("GetPrivilegeStatus").then(status=>{setPrivilege(status);if(status.returnView)setRestartResume(status);}).catch(()=>{});
@@ -311,6 +317,8 @@ export default function App() {
       setBusy("");
     }
   }
+  const platformName = desktop() ? platformInfo.label : "浏览器预览";
+  const elevationAvailable = desktop() && platformInfo.elevationSupported;
   const phpRuntimes = state.packages.filter((p) => p.component === "php");
   const serviceInstances = state.instances.filter(
     (i) => i.component !== "php",
@@ -414,7 +422,7 @@ export default function App() {
           <span><Globe2 size={15} /></span>
           <div>
             <strong>本地工作空间</strong>
-            <small>{desktop() ? "Windows · x64" : "浏览器预览"}</small>
+            <small>{platformName}</small>
           </div>
           <ChevronDown size={14} />
         </div>
@@ -442,7 +450,7 @@ export default function App() {
             <span className="pulse-dot" />
             <div>
               本地工作空间
-              <small>{desktop() ? "Windows · x64" : "浏览器预览"}</small>
+              <small>{platformName}</small>
             </div>
             <HardDrive size={16} />
           </div>
@@ -456,9 +464,9 @@ export default function App() {
             <strong>{currentNav.label}</strong>
           </div>
           <div className="topbar-right">
-            <button className="button secondary compact" disabled={!!busy || privilege.elevated} title={privilege.elevated?"当前以管理员身份运行":"通过 Windows UAC 授权并重启"} onClick={()=>setElevationPrompt({view,instanceId:modal?.kind==="system-service"?modal.instance.id:"",elevated:false})}><ShieldCheck size={14}/>{privilege.elevated?"管理员":"以管理员重启"}</button>
+            {elevationAvailable && <button className="button secondary compact" disabled={!!busy || privilege.elevated} title={privilege.elevated?"当前以管理员身份运行":"通过 Windows UAC 授权并重启"} onClick={()=>setElevationPrompt({view,instanceId:modal?.kind==="system-service"?modal.instance.id:"",elevated:false})}><ShieldCheck size={14}/>{privilege.elevated?"管理员":"以管理员重启"}</button>}
             <span className="platform">
-              <span className="windows-icon">⊞</span> Windows x64
+              <span className="windows-icon">{platformInfo.os === "linux" ? "◈" : "⊞"}</span> {platformName}
             </span>
             <button
               className="icon-button"
@@ -467,7 +475,7 @@ export default function App() {
                 setModal({
                   kind: "text",
                   title: "开始使用 PHPanel",
-                  text: "1. 在环境管理中下载安装包，或导入本地 ZIP。\n2. 为安装的版本创建实例，配置独立端口。\n3. 启动 PHP 和 Nginx，创建网站后启动对应 Nginx。\n\n国内网络：可在偏好设置中配置代理，在版本的“下载来源”中添加同一文件的镜像。所有在线下载都需要匹配 SHA-256。\n\nMySQL 数据与程序分开保存，不提供跨大版本原地替换。Redis 使用 redis-windows 社区构建。",
+                  text: "1. 在环境管理中下载安装包，或导入本地安装包。\n2. 为安装的版本创建实例，配置独立端口。\n3. 启动 PHP 和 Nginx，创建网站后启动对应 Nginx。\n\n国内网络：可在偏好设置中配置代理，在版本的“下载来源”中添加同一文件的镜像。所有在线下载都需要匹配 SHA-256。\n\nMySQL 数据与程序分开保存，不提供跨大版本原地替换。Windows 版内置 Windows 运行时目录，Linux 版支持导入 Linux 运行时包。",
                 })
               }
             >
@@ -830,7 +838,7 @@ export default function App() {
                             ? "未找到匹配版本"
                             : "在桌面程序中加载版本目录"
                         }
-                        text="支持在线目录、自定义下载地址和本地 ZIP 安装包。"
+                        text="支持在线目录、自定义下载地址和本地安装包。"
                       />
                     )}
                   </>
@@ -1534,6 +1542,7 @@ export default function App() {
           <ModalView
             modal={modal}
             state={state}
+            platformLabel={platformInfo.label}
             busy={!!busy}
             close={() => setModal(null)}
             submit={(key, work, success) =>
@@ -1659,7 +1668,7 @@ function SettingsPanel({
               {
                 mode: "system",
                 text: "跟随系统",
-                description: "随 Windows 外观自动切换",
+                description: "随系统外观自动切换",
                 icon: Monitor,
               },
             ] as const
@@ -1692,7 +1701,7 @@ function SettingsPanel({
       </section>
       <section className="panel settings-panel" role="tabpanel" id="settings-pane-system" aria-labelledby="settings-tab-system" hidden={settingsTab!=="system"}>
         <div className="settings-title"><Monitor size={20}/><div><h2>系统设置</h2><p>设置面板的启动与关闭方式。</p></div></div>
-        <div className="system-preference-row"><div><strong>开机自动启动</strong><p>当前用户登录 Windows 后自动打开 PHPanel，系统服务的开机启动由各实例独立设置。</p></div><label className="checkbox-field"><input aria-label="开机自动启动" type="checkbox" disabled={disabled||!systemStatus} checked={systemDraft.autoStart} onChange={event=>setSystemDraft({...systemDraft,autoStart:event.target.checked})}/>启用</label></div>
+        <div className="system-preference-row"><div><strong>开机自动启动</strong><p>当前用户登录系统后自动打开 PHPanel，系统服务的开机启动由各实例独立设置。</p></div><label className="checkbox-field"><input aria-label="开机自动启动" type="checkbox" disabled={disabled||!systemStatus} checked={systemDraft.autoStart} onChange={event=>setSystemDraft({...systemDraft,autoStart:event.target.checked})}/>启用</label></div>
         <div className="system-preference-row"><div><strong>静默启动</strong><p>下次启动后自动隐藏到托盘，点击托盘图标可打开面板；管理员授权重启时会显示窗口。</p></div><label className="checkbox-field"><input aria-label="静默启动" type="checkbox" disabled={disabled||(systemStatus?.trayAvailable===false&&!systemDraft.startMinimized)} checked={systemDraft.startMinimized} onChange={event=>setSystemDraft({...systemDraft,startMinimized:event.target.checked})}/>启用</label></div>
         <div className="system-preference-row"><div><strong>关闭按钮行为</strong><p>首次关闭时选择并记住关闭方式，也可在这里修改。最小化到托盘后，面板与实例继续运行。</p></div><select aria-label="关闭按钮行为" disabled={disabled} value={systemDraft.closeBehaviorConfirmed?systemDraft.closeBehavior:"ask"} onChange={event=>setSystemDraft({...systemDraft,closeBehavior:event.target.value==="ask"?systemDraft.closeBehavior:event.target.value as "quit"|"tray",closeBehaviorConfirmed:event.target.value!=="ask"})}><option value="ask">首次关闭时询问</option><option value="quit">退出程序</option><option value="tray" disabled={systemStatus?.trayAvailable===false}>最小化到托盘</option></select></div>
         {systemStatus?.warning&&<p className="field-note">{systemStatus.warning}。当前无法隐藏到托盘，请使用退出程序行为。</p>}
@@ -1880,7 +1889,7 @@ function SettingsPanel({
         <p className="field-note">
           可直接用上方按钮打开位置；文件夹的显示方式不会影响实际保存路径。
           <br />
-          默认保存在 PHPanel.exe 所在目录，可通过 PHPANEL_DATA_DIR
+          默认保存在程序所在目录，可通过 PHPANEL_DATA_DIR
           指定其它位置。卸载程序版本不会删除实例数据。
         </p>
       </section>
@@ -1900,12 +1909,14 @@ function SettingsPanel({
 function ModalView({
   modal,
   state,
+  platformLabel,
   busy,
   close,
   submit,
 }: {
   modal: Exclude<Modal, { kind: "config" | "php-extensions" }>;
   state: State;
+  platformLabel: string;
   busy: boolean;
   close: () => void;
   submit: (key: string, work: () => Promise<unknown>, success?: string) => void;
@@ -2022,7 +2033,7 @@ function ModalView({
             id: "",
             component,
             version,
-            build: "Windows x64",
+            build: platformLabel || "桌面程序",
             publisher: "用户提供",
             sha256: hash,
             verification: "用户提供 SHA-256",
@@ -2123,8 +2134,8 @@ function ModalView({
             {(modal.kind === "import" || modal.kind === "custom") && (
               <>
                 <p className="modal-intro">
-                  导入可解压的 Windows x64 ZIP 包。PHP 推荐 NTS 构建；Redis
-                  支持含 redis-server.exe 的社区构建。
+                  导入可解压的当前平台安装包。Windows 支持 ZIP；Linux 支持 ZIP、tar.gz、tar.xz 和 tar。
+                  PHP 需包含 php-cgi，Nginx 需包含 nginx，MySQL 需包含 mysqld，Redis 需包含 redis-server。
                 </p>
                 <div className="form-columns">
                   <label className="field">
@@ -2394,7 +2405,7 @@ function ModalView({
               <>
                 <p className="modal-intro">
                   {label[modal.artifact.component]} {modal.artifact.version} ·
-                  所有来源必须提供相同的 ZIP 文件。
+                  所有来源必须提供相同的安装包文件。
                 </p>
                 <div className="source-list">
                   {modal.artifact.sources.map((s) => (
@@ -2408,7 +2419,7 @@ function ModalView({
                   自定义镜像地址
                   <textarea
                     rows={3}
-                    placeholder="一行一个完整 ZIP 地址，保存会替换此前的自定义镜像"
+                    placeholder="一行一个完整安装包地址，保存会替换此前的自定义镜像"
                     value={urls}
                     onChange={(e) => setURLs(e.target.value)}
                   />

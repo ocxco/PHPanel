@@ -48,7 +48,10 @@ func validPHPExtensionName(name string) bool {
 }
 
 func normalizePHPExtensionQuery(query string) (string, error) {
-	name := strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(query)), "php_"), ".dll")
+	name := strings.ToLower(strings.TrimSpace(query))
+	name = strings.TrimSuffix(name, ".dll")
+	name = strings.TrimSuffix(name, ".so")
+	name = strings.TrimPrefix(name, "php_")
 	if !validPHPExtensionName(name) {
 		return "", fmt.Errorf("请输入有效的 PECL 扩展名称，仅支持字母、数字和下划线，最长 64 个字符")
 	}
@@ -62,7 +65,7 @@ func phpExtensionInfo(name string) PHPOnlineExtensionInfo {
 		info.Title = name
 	}
 	if info.Description == "" {
-		info.Description = "从 PHP 官方 Windows 目录查找兼容的扩展发行包。"
+		info.Description = "查找与当前 PHP 构建兼容的扩展发行包。"
 	}
 	if info.Kind == "" {
 		info.Kind = "extension"

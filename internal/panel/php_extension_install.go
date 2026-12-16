@@ -3,7 +3,6 @@ package panel
 import (
 	"archive/zip"
 	"context"
-	"debug/pe"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +15,8 @@ import (
 )
 
 func validateExtensionArtifact(a PHPExtensionArtifact) error {
-	if !validPHPExtensionName(a.Name) || !phpExtensionVersionPattern.MatchString(a.Version) || a.Kind != "extension" && a.Kind != "zend" || a.Format != "zip" && a.Format != "dll" || !phpExtensionBranchPattern.MatchString(a.PHPBranch) || !phpExtensionCompilerPattern.MatchString(a.Compiler) || a.Bits != 32 && a.Bits != 64 {
+	validCompiler := phpExtensionCompilerPattern.MatchString(a.Compiler) || a.Compiler == "elf"
+	if !validPHPExtensionName(a.Name) || a.Version != "local" && !phpExtensionVersionPattern.MatchString(a.Version) || a.Kind != "extension" && a.Kind != "zend" || !extensionFormatSupported(a.Format) || !phpExtensionBranchPattern.MatchString(a.PHPBranch) || !validCompiler || a.Bits != 32 && a.Bits != 64 {
 		return fmt.Errorf("扩展制品元数据无效")
 	}
 	if a.ReleaseChannel != "" && a.ReleaseChannel != phpExtensionReleaseChannel(a.Version) {
@@ -72,8 +72,8 @@ func (m *Manager) ImportPHPExtensionArchive(key, artifactID, revision, archive s
 		return "", fmt.Errorf("此扩展构建不兼容当前 PHP")
 	}
 	format := strings.ToLower(strings.TrimPrefix(filepath.Ext(archive), "."))
-	if format != "dll" && format != "zip" {
-		return "", fmt.Errorf("只支持 DLL 或 ZIP")
+	if format != extensionBinaryFormat && format != "zip" {
+		return "", fmt.Errorf("只支持 %s 或 ZIP 扩展包", phpModuleFilename("name"))
 	}
 	info, err := os.Stat(archive)
 	if err != nil {
@@ -94,6 +94,7 @@ func (m *Manager) ImportPHPExtensionArchive(key, artifactID, revision, archive s
 		verification = "本地导入 · " + a.Verification
 	}
 	a.Format = format
+	a.ReleaseChannel = ""
 	a.SHA256 = hash
 	a.Verification = verification
 	a.Publisher = "本地导入"
@@ -355,13 +356,13 @@ func extensionTask(state State, key string) (Task, error) {
 	return Task{}, fmt.Errorf("扩展任务不存在")
 }
 func extensionStageMain(stage, name, format, archive string) (string, error) {
-	if format == "dll" {
+	if format == extensionBinaryFormat {
 		input, err := os.Open(archive)
 		if err != nil {
 			return "", err
 		}
 		defer input.Close()
-		dest := filepath.Join(stage, "php_"+name+".dll")
+		dest := filepath.Join(stage, phpModuleFilename(name))
 		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			return "", err
@@ -401,15 +402,15 @@ func extensionStageMain(stage, name, format, archive string) (string, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.EqualFold(filepath.Ext(d.Name()), ".dll") {
+		if d.IsDir() || !isPHPModuleFilename(d.Name()) {
 			return nil
 		}
 		file := d.Name()
 		if phpModuleName(file) == name {
 			if main != "" {
-				return fmt.Errorf("扩展包有多个目标 DLL")
+				return fmt.Errorf("扩展包有多个目标扩展文件")
 			}
-			file = "php_" + name + ".dll"
+			file = phpModuleFilename(name)
 			main = filepath.Join(stage, file)
 		}
 		input, err := os.Open(path)
@@ -432,7 +433,7 @@ func extensionStageMain(stage, name, format, archive string) (string, error) {
 		return "", err
 	}
 	if main == "" {
-		return "", fmt.Errorf("扩展包缺少 php_%s.dll", name)
+		return "", fmt.Errorf("扩展包缺少目标扩展 %s", phpModuleFilename(name))
 	}
 	return main, nil
 }
@@ -470,15 +471,8 @@ func (m *Manager) preparePHPExtension(ctx context.Context, key string, a PHPExte
 	if err != nil {
 		return err
 	}
-	binary, err := pe.Open(main)
-	if err != nil {
-		return fmt.Errorf("扩展不是有效的 Windows DLL: %w", err)
-	}
-	machine := binary.Machine
-	flags := binary.Characteristics
-	binary.Close()
-	if flags&pe.IMAGE_FILE_DLL == 0 || base.Bits == 64 && machine != pe.IMAGE_FILE_MACHINE_AMD64 || base.Bits == 32 && machine != pe.IMAGE_FILE_MACHINE_I386 {
-		return fmt.Errorf("扩展 DLL 架构不兼容")
+	if err := validatePHPModuleBinary(main, base.Bits); err != nil {
+		return err
 	}
 	digest, err := fileHash(main)
 	if err != nil {
@@ -538,13 +532,13 @@ func (m *Manager) validatePreparedExtension(item PreparedPHPExtension, i Instanc
 			if !rows[n].Editable {
 				return fmt.Errorf("扩展 %s 已有内置或手工加载项，请先在配置编辑器中处理", item.Record.Name)
 			}
-			rows[n].DLLPath = filepath.Join(stage, "php_"+item.Record.Name+".dll")
+			rows[n].DLLPath = filepath.Join(stage, phpModuleFilename(item.Record.Name))
 			rows[n].Version = item.Record.Version
 			found = true
 		}
 	}
 	if !found {
-		rows = append(rows, PHPExtension{Name: item.Record.Name, Kind: item.Record.Kind, Filename: "php_" + item.Record.Name + ".dll", DLLPath: filepath.Join(stage, "php_"+item.Record.Name+".dll"), Editable: true, Dependencies: []string{}})
+		rows = append(rows, PHPExtension{Name: item.Record.Name, Kind: item.Record.Kind, Filename: phpModuleFilename(item.Record.Name), DLLPath: filepath.Join(stage, phpModuleFilename(item.Record.Name)), Editable: true, Dependencies: []string{}})
 	}
 	main, managed, err := phpCandidate(set, rows, PHPSettingsRequest{Extensions: []PHPSelection{{Name: item.Record.Name, Enabled: true}}})
 	if err != nil {
@@ -592,7 +586,7 @@ func (m *Manager) validatePreparedExtension(item PreparedPHPExtension, i Instanc
 		return fmt.Errorf("扩展候选加载失败，原配置已保留: %s", warnings)
 	}
 	version, loaded := probe.Modules[item.Record.Name]
-	if !loaded || !strings.EqualFold(version, item.Record.Version) {
+	if !loaded || item.Record.Version != "local" && !strings.EqualFold(version, item.Record.Version) {
 		return fmt.Errorf("实际扩展身份/版本与下载制品不符: %s %s", item.Record.Name, version)
 	}
 	for _, row := range rows {
@@ -617,7 +611,7 @@ func (m *Manager) preparedExtensionStage(item PreparedPHPExtension) (string, err
 	if err != nil || !samePHPPath(real, path) {
 		return "", fmt.Errorf("临时扩展目录不存在或被重定向")
 	}
-	hash, err := fileHash(filepath.Join(path, "php_"+item.Record.Name+".dll"))
+	hash, err := fileHash(filepath.Join(path, phpModuleFilename(item.Record.Name)))
 	if err != nil || hash != item.Record.DLLSHA256 {
 		return "", fmt.Errorf("待安装扩展已被修改，请重新下载")
 	}
@@ -904,7 +898,7 @@ func (m *Manager) recoverExtensionPublications() error {
 				return fmt.Errorf("恢复临时路径越界")
 			}
 			if _, err := os.Stat(target); err == nil {
-				hash, err := fileHash(filepath.Join(target, "php_"+j.Prepared.Record.Name+".dll"))
+				hash, err := fileHash(filepath.Join(target, phpModuleFilename(j.Prepared.Record.Name)))
 				if _, backupErr := os.Stat(backup); os.IsNotExist(backupErr) {
 					if _, stageErr := os.Stat(stage); stageErr == nil {
 						ownedOld := false

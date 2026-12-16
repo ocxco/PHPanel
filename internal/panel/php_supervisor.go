@@ -162,7 +162,7 @@ func runPHPWorker(ctx context.Context, i Instance, p InstalledPackage, logfile *
 		return err
 	}
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("PHP-CGI 启动失败（检查 VC++ 运行库和日志）: %w", err)
+		return fmt.Errorf("PHP-CGI 启动失败（请检查运行库和日志）: %w", err)
 	}
 	guard, err := guardProcess(cmd)
 	if err != nil {

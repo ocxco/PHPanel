@@ -10,7 +10,7 @@ import (
 func main() {
 	root := flag.String("root", "", "PHPanel data root")
 	instance := flag.String("instance", "", "Instance ID")
-	name := flag.String("name", "", "Windows service name")
+	name := flag.String("name", "", "System service name")
 	phpHost := flag.Bool("php-host", false, "Host a linked PHP runtime")
 	owner := flag.String("owner", "", "Nginx instance ID")
 	run := flag.String("run", "", "Nginx linkage token")
@@ -38,7 +38,7 @@ func main() {
 		return
 	}
 	if *root == "" || *instance == "" || *name == "" {
-		log.Fatal("此程序由 Windows 服务控制管理器调用，请从 PHPanel 注册系统服务")
+		log.Fatal("此程序由系统服务管理器或 PHPanel 后台托管调用，请从 PHPanel 注册系统服务")
 	}
 	if err := panel.RunSystemServiceHost(*root, *instance, *name); err != nil {
 		log.Fatal(err)

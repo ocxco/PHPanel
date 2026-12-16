@@ -161,14 +161,16 @@ func (f Fetcher) Latest(ctx context.Context) (Release, bool, error) {
 	if prefix == "" {
 		prefix = defaultDownloadPrefix
 	}
-	base := "PHPanel-" + version + "-windows-x64"
-	assetName := base + "-setup.exe"
-	checksumName := base + "-SHA256SUMS.txt"
-	portable := false
-	if f.Mode == ModePortable || f.Mode == ModeDevelopment {
-		assetName = base + "-portable.zip"
-		portable = true
+	platform, err := releasePlatformName()
+	if err != nil {
+		return Release{}, false, err
 	}
+	base := "PHPanel-" + version + "-" + platform
+	assetName, kind, alternate, err := releaseAssetFor(version, f.Mode)
+	if err != nil {
+		return Release{}, false, err
+	}
+	checksumName := base + "-SHA256SUMS.txt"
 	find := func(name string) (string, int64, bool) {
 		for _, asset := range doc.Assets {
 			if asset.Name == name && strings.HasPrefix(asset.BrowserDownloadURL, prefix) {
@@ -178,18 +180,14 @@ func (f Fetcher) Latest(ctx context.Context) (Release, bool, error) {
 		return "", 0, false
 	}
 	assetURL, size, ok := find(assetName)
-	if !ok {
-		// A portable build can still be installed through the setup asset if only one format was published.
-		alt := base + "-setup.exe"
-		if assetName != alt {
-			if candidate, candidateSize, found := find(alt); found {
-				assetName, assetURL, size, portable = alt, candidate, candidateSize, false
-				ok = true
-			}
+	if !ok && alternate != "" {
+		if candidate, candidateSize, found := find(alternate); found {
+			assetName, assetURL, size, kind = alternate, candidate, candidateSize, ModeInstalled
+			ok = true
 		}
 	}
 	if !ok {
-		return Release{}, false, fmt.Errorf("版本 %s 没有 Windows x64 更新包", version)
+		return Release{}, false, fmt.Errorf("版本 %s 没有适用于当前平台的更新包", version)
 	}
 	checksumURL, _, ok := find(checksumName)
 	if !ok {
@@ -202,10 +200,6 @@ func (f Fetcher) Latest(ctx context.Context) (Release, bool, error) {
 	sum, err := ParseChecksum(checksumBody, assetName)
 	if err != nil {
 		return Release{}, false, err
-	}
-	kind := ModeInstalled
-	if portable {
-		kind = ModePortable
 	}
 	if size <= 0 || size > MaxUpdateSize {
 		return Release{}, false, fmt.Errorf("更新包大小无效")

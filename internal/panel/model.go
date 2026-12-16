@@ -15,6 +15,8 @@ type Artifact struct {
 	Sources            []Source `json:"sources"`
 	SignatureURL       string   `json:"signatureUrl,omitempty"`
 	SignatureAuthority string   `json:"signatureAuthority,omitempty"`
+	ArchiveFormat      string   `json:"archiveFormat,omitempty"`
+	OS                 string   `json:"os,omitempty"`
 }
 
 // PHPRuntime holds the per-runtime state that historically lived on an Instance.

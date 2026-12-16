@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, ChevronDown, CircleAlert, Download, LoaderCircle, Search } from "lucide-react";
 import { call, type Instance, type State, type PHPExtensionReport, type PHPOnlineExtensions as OnlineReport, type PHPExtensionArtifact, type PHPExtensionSearchChannel } from "./api";
 
-const normalizeQuery = (value: string) => value.trim().toLowerCase().replace(/^php_/, "").replace(/\.dll$/, "");
+const normalizeQuery = (value: string) => value.trim().toLowerCase().replace(/^php_/, "").replace(/\.(dll|so)$/, "");
 
 const releaseChannels: {value: PHPExtensionSearchChannel; label: string}[] = [
   {value: "stable", label: "稳定版"},
@@ -64,7 +64,7 @@ export default function PHPOnlineExtensions({ instance, state, report, disabled 
     catch(e) { setError(String(e)); } finally { setWork(""); }
   }
   return <div className="online-extension-pane">
-    <div className="online-extension-intro"><div><strong>为 PHP {report.version} 安装扩展</strong><p>输入 PECL 扩展名称，按所选发布通道查找匹配 PHP 版本、TS/NTS、位数和编译器的最新兼容包。DLL 保存在此 PHP 包的 extensions 目录。</p></div></div>
+    <div className="online-extension-intro"><div><strong>为 PHP {report.version} 安装扩展</strong><p>输入 PECL 扩展名称，按所选发布通道查找匹配 PHP 版本、TS/NTS、位数和编译器的最新兼容包。原生扩展文件保存在此 PHP 包的 extensions 目录。</p></div></div>
     <form className="online-extension-query" onSubmit={e => { e.preventDefault(); if (validSearch && !work && !loading) void load(search, true); }}>
       <label className="extension-search online-extension-search"><Search size={16} /><input aria-label="搜索在线扩展" value={query} disabled={!!work} placeholder="输入扩展名称，如 imagick、mongodb、swoole" autoComplete="off" spellCheck={false} onChange={e => { if (normalizeQuery(e.target.value) !== search) { ++request.current; clearTimeout(searchTimer.current); } setQuery(e.target.value); }} /></label>
       <label className="online-extension-channel"><span>发布通道</span><select aria-label="扩展发布通道" value={channel} disabled={!!work} onChange={e => { ++request.current; clearTimeout(searchTimer.current); setChannel(e.target.value as PHPExtensionSearchChannel); }}>{releaseChannels.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
@@ -75,10 +75,11 @@ export default function PHPOnlineExtensions({ instance, state, report, disabled 
     {error && <div className="extension-notice error" role="alert"><CircleAlert size={16} /><span>{error}</span></div>}
     {message && <div className="extension-notice success" role="status">{message}</div>}
     {result?.warnings.map((warning, n) => <div className="extension-notice warning" key={n}>{warning}{result.items.length > 0 ? "；仍可查看已知的兼容构建。" : "。"}</div>)}
-    {!search && <div className="extension-empty" role="status">输入扩展名称开始搜索。选择发布通道后，可安装官方提供的匹配 Windows 发行包。</div>}
+    {!search && <div className="extension-empty" role="status">输入扩展名称开始搜索。选择发布通道后，可安装官方提供的匹配发行包。</div>}
     {search && validSearch && !result && !error && <div className="extension-empty" role="status"><LoaderCircle size={18} className="spin" /> 正在查找 {search} 的{channelLabel(channel)}兼容包…</div>}
     {visibleExtensions.map(item => {
-      const a = result?.items.find(a => a.name === item.name && a.sources.length > 0);
+      const a = result?.items.find(a => a.name === item.name);
+      const localOnly = !!a && a.id.startsWith("php-extension-local-");
       const installed = state.extensionPackages.find(e => e.packageId === instance.packageId && e.name === item.name);
       const task = state.tasks.slice().reverse().find(t => t.kind === "php-extension" && t.extensionName === item.name && t.instanceId === instance.id);
       const pending = state.preparedExtensions.some(e => e.record.packageId === instance.packageId && e.record.name === item.name);
@@ -96,17 +97,17 @@ export default function PHPOnlineExtensions({ instance, state, report, disabled 
           {current && !active && <small>{local?.configured ? local.loaded ? "当前 PHP 已加载" : "已启用，启动或重启后生效" : "可在本地扩展中启用"}</small>}
         </div>
         <div className="online-extension-actions">
-          <button className="button primary compact" disabled={!a || disabled || !!work || active || current} onClick={() => a && void install(a, true)}>{work === item.name ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />}{current ? "已安装此版本" : installed ? "切换并启用" : "安装并启用"}</button>
-          <button className="text-button" disabled={!a || disabled || !!work || active || current} onClick={() => a && void install(a, false)}><ArrowDownToLine size={12} />仅安装</button>
+          {!localOnly && <><button className="button primary compact" disabled={!a || disabled || !!work || active || current} onClick={() => a && void install(a, true)}>{work === item.name ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />}{current ? "已安装此版本" : installed ? "切换并启用" : "安装并启用"}</button>
+          <button className="text-button" disabled={!a || disabled || !!work || active || current} onClick={() => a && void install(a, false)}><ArrowDownToLine size={12} />仅安装</button></>}
           <button className="text-button" disabled={!a} onClick={() => setDetails(details === item.name ? "" : item.name)}>来源与导入 <ChevronDown size={12} /></button>
         </div>
         {details === item.name && a && <div className="online-extension-details">
           <p className="mono">PHP {a.phpBranch} · {a.threadSafe ? "TS" : "NTS"} · {a.bits} 位 · {a.compiler.toUpperCase()}</p>
           <p>{a.verification}</p><div className="online-source-list">{a.sources.map(source => <div key={source.url}><strong>{source.name}</strong><span className="mono">{source.url}</span></div>)}</div>
-          <div className="online-mirror-form"><input aria-label={`${item.title} 镜像名称`} value={mirrorName} onChange={e => setMirrorName(e.target.value)} /><input aria-label={`${item.title} 镜像地址`} placeholder="同一制品的 HTTPS 镜像地址" value={mirrorURL} onChange={e => setMirrorURL(e.target.value)} />
+          {!localOnly && <div className="online-mirror-form"><input aria-label={`${item.title} 镜像名称`} value={mirrorName} onChange={e => setMirrorName(e.target.value)} /><input aria-label={`${item.title} 镜像地址`} placeholder="同一制品的 HTTPS 镜像地址" value={mirrorURL} onChange={e => setMirrorURL(e.target.value)} />
             {!a.sha256 && <input aria-label={`${item.title} 可信摘要`} placeholder="可信 SHA-256，必填" value={mirrorHash} onChange={e => setMirrorHash(e.target.value)} />}
-            <button className="button secondary compact" disabled={!!work || !mirrorURL || !a.sha256 && !mirrorHash} onClick={() => void addMirror(a)}>添加镜像</button></div>
-          <div className="online-import-line"><span>可导入当前推荐版本的 DLL 或 ZIP，仍会进行实际加载校验。</span><button className="button secondary compact" disabled={disabled || !!work || active} onClick={() => void install(a, true, true)}>导入并启用</button></div>
+            <button className="button secondary compact" disabled={!!work || !mirrorURL || !a.sha256 && !mirrorHash} onClick={() => void addMirror(a)}>添加镜像</button></div>}
+          <div className="online-import-line"><span>可导入当前推荐版本的原生扩展或 ZIP，仍会进行实际加载校验。</span><button className="button secondary compact" disabled={disabled || !!work || active} onClick={() => void install(a, true, true)}>导入并启用</button></div>
         </div>}
       </article>;
     })}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -51,7 +52,7 @@ func cloneInstalledExtensions(items []InstalledPHPExtension) []InstalledPHPExten
 	return out
 }
 func flatExtensionRelativeDLL(p InstalledPackage, name string) string {
-	path := filepath.Join(filepath.Dir(p.Executable), "extensions", "php_"+name+".dll")
+	path := filepath.Join(filepath.Dir(p.Executable), "extensions", phpModuleFilename(name))
 	relative, _ := filepath.Rel(p.Path, path)
 	return filepath.ToSlash(relative)
 }
@@ -89,6 +90,9 @@ func phpBranch(version string) string {
 	return parts[0] + "." + parts[1]
 }
 func phpCompiler(build string) string {
+	if runtime.GOOS != "windows" {
+		return "elf"
+	}
 	parts := strings.Split(strings.ToLower(build), ",")
 	for _, part := range parts {
 		part = strings.TrimSpace(part)
@@ -105,7 +109,12 @@ func extensionCompatible(a PHPExtensionArtifact, p PHPProbe) bool {
 	return a.PHPBranch == phpBranch(p.Version) && a.Bits == p.Bits && a.ThreadSafe == p.ThreadSafe && a.Compiler == phpCompiler(p.Build) && !strings.Contains(strings.ToLower(p.Build), "debug")
 }
 func samePHPPath(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(filepath.FromSlash(strings.ReplaceAll(a, "\\", "/"))), filepath.Clean(filepath.FromSlash(strings.ReplaceAll(b, "\\", "/"))))
+	left := filepath.Clean(filepath.FromSlash(strings.ReplaceAll(a, "\\", "/")))
+	right := filepath.Clean(filepath.FromSlash(strings.ReplaceAll(b, "\\", "/")))
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(left, right)
+	}
+	return left == right
 }
 func installedExtensionDLL(p InstalledPackage, item InstalledPHPExtension) (string, error) {
 	if item.PackageID != p.ID || filepath.IsAbs(item.RelativeDLL) || strings.Contains(item.RelativeDLL, ":") || !validHash(item.DLLSHA256) {

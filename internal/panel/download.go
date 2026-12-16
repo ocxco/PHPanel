@@ -166,7 +166,7 @@ func (m *Manager) runDownload(ctx context.Context, key string, a Artifact) error
 	if !validHash(cacheKey) {
 		cacheKey = a.ID
 	}
-	cache := filepath.Join(m.root, "downloads", "cache", cacheKey+".zip")
+	cache := filepath.Join(m.root, "downloads", "cache", cacheKey+artifactArchiveExtension(a))
 	partial := filepath.Join(m.root, "downloads", "partial", key+".part")
 	hash, err := fileHash(cache)
 	if err != nil || !validHash(a.SHA256) || hash != a.SHA256 {
@@ -244,7 +244,7 @@ func (m *Manager) runDownload(ctx context.Context, key string, a Artifact) error
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		cache = filepath.Join(m.root, "downloads", "cache", a.SHA256+".zip")
+		cache = filepath.Join(m.root, "downloads", "cache", a.SHA256+artifactArchiveExtension(a))
 		if err := os.Rename(partial, cache); err != nil {
 			return err
 		}

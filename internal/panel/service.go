@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -98,9 +99,11 @@ func (m *Manager) CreateInstance(packageID, name string, port int) (Instance, er
 		m.mu.Unlock()
 		return Instance{}, fmt.Errorf("端口须在 1–65535 之间")
 	}
-	if p.Component != "php" && strings.IndexFunc(nativePath(m.root), func(r rune) bool { return r > 127 }) >= 0 {
-		m.mu.Unlock()
-		return Instance{}, fmt.Errorf("该 Windows 发行包的路径兼容性有限，请将 PHPANEL_DATA_DIR 设置为英文目录（可以包含空格），例如 D:\\PHPanelData")
+	if p.Component != "php" {
+		if err := windowsUnicodePathError(m.root); err != nil {
+			m.mu.Unlock()
+			return Instance{}, err
+		}
 	}
 	m.operations[packageID] = true
 	m.wg.Add(1)
@@ -168,7 +171,7 @@ func (m *Manager) writeInstanceConfig(i Instance, p InstalledPackage) error {
 	switch i.Component {
 	case "php":
 		file = "php.ini"
-		body = "[PHP]\nengine=On\nshort_open_tag=Off\nexpose_php=Off\ndisplay_errors=On\nlog_errors=On\nerror_log=" + quoted(filepath.Join(i.Path, "logs", "php-error.log")) + "\nextension_dir=" + quoted(filepath.Join(filepath.Dir(p.Executable), "ext")) + "\ncgi.fix_pathinfo=0\ndate.timezone=Asia/Shanghai\nmemory_limit=256M\nupload_tmp_dir=" + quoted(filepath.Join(i.Path, "temp")) + "\nsession.save_path=" + quoted(filepath.Join(i.Path, "temp")) + "\nextension=mysqli\nextension=pdo_mysql\nextension=mbstring\nextension=openssl\n"
+		body = "[PHP]\nengine=On\nshort_open_tag=Off\nexpose_php=Off\ndisplay_errors=On\nlog_errors=On\nerror_log=" + quoted(filepath.Join(i.Path, "logs", "php-error.log")) + "\nextension_dir=" + quoted(phpExtensionDirSetting(p)) + "\ncgi.fix_pathinfo=0\ndate.timezone=Asia/Shanghai\nmemory_limit=256M\nupload_tmp_dir=" + quoted(filepath.Join(i.Path, "temp")) + "\nsession.save_path=" + quoted(filepath.Join(i.Path, "temp")) + "\nextension=mysqli\nextension=pdo_mysql\nextension=mbstring\nextension=openssl\n"
 	case "mysql":
 		file = "my.ini"
 		body = "[mysqld]\nbasedir=" + quoted(filepath.Dir(filepath.Dir(p.Executable))) + "\ndatadir=" + quoted(filepath.Join(i.Path, "data")) + "\nport=" + strconv.Itoa(i.Port) + "\nbind-address=127.0.0.1\nloose-mysqlx=0\nlog-error=" + quoted(filepath.Join(i.Path, "logs", "mysql-error.log")) + "\n"
@@ -377,7 +380,10 @@ func (m *Manager) startInstanceWithLease(key string, restarting bool, supplied *
 			return fail(fmt.Errorf("Nginx 配置检查失败，请查看日志: %w", err))
 		}
 	case "mysql":
-		args = []string{"--defaults-file=" + nativePath(filepath.Join(cfg, "my.ini")), "--console"}
+		args = []string{"--defaults-file=" + nativePath(filepath.Join(cfg, "my.ini"))}
+		if runtime.GOOS == "windows" {
+			args = append(args, "--console")
+		}
 		if _, err := os.Stat(filepath.Join(i.Path, "data", "mysql")); os.IsNotExist(err) {
 			if err := runLogged(p.Executable, []string{"--defaults-file=" + nativePath(filepath.Join(cfg, "my.ini")), "--initialize-insecure"}, i.Path, filepath.Join(i.Path, "logs", "initialize.log"), 2*time.Minute); err != nil {
 				return fail(fmt.Errorf("MySQL 数据目录初始化失败，请查看日志: %w", err))
@@ -399,7 +405,7 @@ func (m *Manager) startInstanceWithLease(key string, restarting bool, supplied *
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		logfile.Close()
-		return fail(fmt.Errorf("启动失败（检查 VC++ 运行库和日志）: %w", err))
+		return fail(fmt.Errorf("启动失败（请检查运行库和日志）: %w", err))
 	}
 	guard, err := guardProcess(cmd)
 	if err != nil {
@@ -680,7 +686,7 @@ func (m *Manager) stopInstance(key string, internal bool) error {
 		}
 	}
 	if i.Component == "mysql" {
-		client := filepath.Join(filepath.Dir(p.Executable), "mysqladmin.exe")
+		client := filepath.Join(filepath.Dir(p.Executable), mysqlAdminName())
 		credentials, readErr := os.ReadFile(filepath.Join(i.Path, "config", "credentials.txt"))
 		if readErr == nil {
 			lines := strings.Split(string(credentials), "\n")

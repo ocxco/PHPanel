@@ -33,8 +33,8 @@ func extensionDirectoryFiles(dir string) (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".dll") {
-			return nil, fmt.Errorf("扩展暂存目录含非 DLL 文件: %s", e.Name())
+		if e.IsDir() || !isPHPModuleFilename(e.Name()) {
+			return nil, fmt.Errorf("扩展暂存目录含非原生扩展文件: %s", e.Name())
 		}
 		path := filepath.Join(dir, e.Name())
 		real, err := PhysicalPath(path)
@@ -54,7 +54,7 @@ func extensionOwnedFiles(p InstalledPackage, record InstalledPHPExtension) map[s
 		return map[string]string{}
 	}
 	out := cloneStringMap(record.Files)
-	out["php_"+record.Name+".dll"] = record.DLLSHA256
+	out[phpModuleFilename(record.Name)] = record.DLLSHA256
 	return out
 }
 func (m *Manager) flatPublicationPaths(j flatExtensionPublication, p InstalledPackage) (root, backup, journal string, err error) {
@@ -109,7 +109,7 @@ func (m *Manager) planFlatPublication(item PreparedPHPExtension, p InstalledPack
 	}
 	sort.Strings(keys)
 	for _, name := range keys {
-		if filepath.Base(name) != name || strings.ContainsAny(name, "/\\:") || !strings.EqualFold(filepath.Ext(name), ".dll") {
+		if filepath.Base(name) != name || strings.ContainsAny(name, "/\\:") || !isPHPModuleFilename(name) {
 			return j, fmt.Errorf("扩展文件名无效")
 		}
 		path := filepath.Join(root, name)
@@ -330,7 +330,7 @@ func (m *Manager) recoverFlatExtension(file string, body []byte) error {
 		return fmt.Errorf("扩展恢复记录路径无效")
 	}
 	for _, move := range j.Moves {
-		if filepath.Base(move.Name) != move.Name || strings.ContainsAny(move.Name, "/\\:") || !strings.EqualFold(filepath.Ext(move.Name), ".dll") {
+		if filepath.Base(move.Name) != move.Name || strings.ContainsAny(move.Name, "/\\:") || !isPHPModuleFilename(move.Name) {
 			return fmt.Errorf("扩展恢复文件名无效")
 		}
 	}

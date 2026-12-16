@@ -5,13 +5,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
 
 func siteConfigName(site Site) string { return "sites/" + site.ID + ".conf" }
 func renderNginxConfig(i Instance, state State) ([]byte, error) {
+	daemonDirective := ""
+	if runtime.GOOS != "windows" {
+		daemonDirective = "daemon off;\n"
+	}
 	return []byte(fmt.Sprintf(`# PHPanel: each website has its own configuration.
+%s
 worker_processes 1;
 error_log %s;
 pid %s;
@@ -43,7 +49,7 @@ http {
 
     include %s;
 }
-`, quoted(filepath.Join(i.Path, "logs", "nginx-error.log")), quoted(filepath.Join(i.Path, "nginx.pid")), quoted(filepath.Join(i.Path, "logs", "access.log")), quoted(filepath.Join(i.Path, "temp")), quoted(filepath.Join(i.Path, "temp")), quoted(filepath.Join(i.Path, "temp")), nginxInclude(state.Root))), nil
+`, daemonDirective, quoted(filepath.Join(i.Path, "logs", "nginx-error.log")), quoted(filepath.Join(i.Path, "nginx.pid")), quoted(filepath.Join(i.Path, "logs", "access.log")), quoted(filepath.Join(i.Path, "temp")), quoted(filepath.Join(i.Path, "temp")), quoted(filepath.Join(i.Path, "temp")), nginxInclude(state.Root))), nil
 }
 func renderSiteConfig(site Site, state State) ([]byte, error) {
 	body := fmt.Sprintf("# PHPanel website: %s (%s)\nserver {\n    listen 127.0.0.1:%d;\n    server_name %s.localhost;\n    root %s;\n", site.Name, site.Template, site.Port, site.Name, quoted(site.Root))

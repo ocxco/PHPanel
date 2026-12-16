@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -65,12 +64,7 @@ func (a *App) stopAppUpdates() {
 }
 
 func newAppUpdateController(installDir string, manager interface{ HTTPClient() *http.Client }, root, current string) *appUpdateController {
-	mode := updater.ModeDevelopment
-	if _, err := os.Stat(filepath.Join(installDir, "portable.flag")); err == nil {
-		mode = updater.ModePortable
-	} else if _, err := os.Stat(filepath.Join(installDir, "uninstall.exe")); err == nil {
-		mode = updater.ModeInstalled
-	}
+	mode := detectUpdateMode(installDir)
 	client := manager.HTTPClient()
 	statePath := filepath.Join(root, "state", "app-update.json")
 	controller := &appUpdateController{
@@ -78,7 +72,7 @@ func newAppUpdateController(installDir string, manager interface{ HTTPClient() *
 		statePath: statePath, resultPath: filepath.Join(root, "state", "app-update-result.json"),
 		fetcher: updater.Fetcher{Client: client, CurrentVersion: current, Mode: mode},
 	}
-	controller.status = updater.Status{CurrentVersion: current, Mode: mode, State: "idle", CanInstall: runtime.GOOS == "windows" && mode != updater.ModeDevelopment}
+	controller.status = updater.Status{CurrentVersion: current, Mode: mode, State: "idle", CanInstall: updateCanInstall() && mode != updater.ModeDevelopment}
 	controller.load()
 	return controller
 }
@@ -90,7 +84,7 @@ func (u *appUpdateController) load() {
 		if json.Unmarshal(body, &saved) == nil && saved.Status.CurrentVersion != "" {
 			saved.Status.CurrentVersion = u.current
 			saved.Status.Mode = u.mode
-			saved.Status.CanInstall = runtime.GOOS == "windows" && u.mode != updater.ModeDevelopment
+			saved.Status.CanInstall = updateCanInstall() && u.mode != updater.ModeDevelopment
 			u.status, u.release, u.assetPath = saved.Status, saved.Release, saved.AssetPath
 			savedVersion := u.status.LatestVersion
 			if savedVersion != "" {
@@ -330,16 +324,14 @@ func (u *appUpdateController) Install() error {
 	if err != nil {
 		return err
 	}
-	helper := filepath.Join(helperDir, "phpanel-updater.exe")
-	if err = copyUpdateHelper(filepath.Join(u.installDir, "phpanel-service.exe"), helper); err != nil {
+	helper := filepath.Join(helperDir, updateHelperFileName())
+	if err = copyUpdateHelper(filepath.Join(u.installDir, updateServiceBinaryName()), helper); err != nil {
 		return fmt.Errorf("准备更新程序失败: %w", err)
 	}
 	args := []string{"--apply-update", "--parent-pid", fmt.Sprint(os.Getpid()), "--update-version", release.Version,
 		"--update-mode", release.Kind, "--data-root", u.root, "--install-dir", u.installDir, "--update-asset", asset, "--update-name", release.AssetName, "--update-sha256", release.SHA256}
 	cmd := exec.Command(helper, args...)
-	if runtime.GOOS == "windows" {
-		hideUpdateChild(cmd)
-	}
+	hideUpdateChild(cmd)
 	if err = cmd.Start(); err != nil {
 		return fmt.Errorf("启动更新程序失败: %w", err)
 	}

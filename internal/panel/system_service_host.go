@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -22,7 +23,11 @@ func loadRuntimeState(root string) (*Manager, error) {
 	if err = json.Unmarshal(body, &state); err != nil {
 		return nil, err
 	}
-	if !strings.EqualFold(filepath.Clean(state.Root), abs) {
+	sameRoot := filepath.Clean(state.Root) == abs
+	if runtime.GOOS == "windows" {
+		sameRoot = strings.EqualFold(filepath.Clean(state.Root), abs)
+	}
+	if !sameRoot {
 		return nil, fmt.Errorf("软件或数据目录已移动，请注销并重新注册系统服务")
 	}
 	m := &Manager{root: abs, state: state, serviceHost: true, processes: map[string]*managedProcess{}, operations: map[string]bool{}, downloads: map[string]context.CancelFunc{}}

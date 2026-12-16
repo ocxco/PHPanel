@@ -18,7 +18,7 @@ export default function SystemServicePanel({instance, restoreAutoStart, close, c
     try {
       await call(method, instance.id, ...(method === "SaveNginxLinkOptions" ? [autoPHP, stopPHP] : method === "UnregisterSystemService" ? [] : [autoStart]));
       await changed();
-      setMessage(method === "SaveNginxLinkOptions" ? "联动设置已保存，下次启动 Nginx 时生效。" : method === "RegisterSystemService" ? "已注册。可手动启动；开机启动将在下次启动 Windows 时生效。" : method === "UnregisterSystemService" ? "已注销。实例配置和数据已保留。" : "启动方式已保存。");
+      setMessage(method === "SaveNginxLinkOptions" ? "联动设置已保存，下次启动 Nginx 时生效。" : method === "RegisterSystemService" ? "已注册。可手动启动；开机启动将在下次启动系统时生效。" : method === "UnregisterSystemService" ? "已注销。实例配置和数据已保留。" : "启动方式已保存。");
     } catch(e) { setError(String(e)); await changed(); }
     finally { setBusy(false); }
   }
@@ -26,9 +26,9 @@ export default function SystemServicePanel({instance, restoreAutoStart, close, c
     <div className="modal-heading"><h2 id="system-service-title"><ShieldCheck size={20}/>{instance.component === "nginx" ? "Nginx 启动设置" : "系统服务"}</h2><button className="icon-button" disabled={busy} aria-label="关闭" onClick={close}><X size={18}/></button></div>
     <p>{instance.name} · {instance.serviceName ? "已注册" : "尚未注册"}</p>
     {instance.component === "nginx" && <div className="system-service-options nginx-link-options"><strong>PHP 联动</strong><label><input type="checkbox" disabled={busy || !stopped} checked={autoPHP} onChange={e => setAutoPHP(e.target.checked)}/>自动启动站点所需 PHP</label><label><input type="checkbox" disabled={busy || !stopped} checked={stopPHP} onChange={e => setStopPHP(e.target.checked)}/>停止 Nginx 时同时停止联动 PHP</label><p className="field-note">已运行的 PHP 会直接复用。仅停止本次联动新启动的实例。请先停止 Nginx 再修改设置。</p><button className="button secondary compact" disabled={busy || !stopped || (autoPHP === (instance.nginxAutoPHP !== false) && stopPHP === !!instance.nginxStopPHP)} onClick={() => void perform("SaveNginxLinkOptions")}>保存联动设置</button></div>}
-    <p className="field-note">注册后由 Windows 托管，退出 PHPanel 后仍可运行。权限不足时可通过授权提示，以管理员身份重启后继续。</p>
+    <p className="field-note">注册后由系统服务托管，退出 PHPanel 后仍可运行。Windows 使用服务管理器，Linux 使用 systemd 用户服务。</p>
     <div className="system-service-options">
-      {instance.serviceName && <label className="field">Windows 服务名称<input readOnly value={instance.serviceName}/></label>}
+      {instance.serviceName && <label className="field">系统服务名称<input readOnly value={instance.serviceName}/></label>}
       <label><input type="checkbox" disabled={busy} checked={autoStart} onChange={e => setAutoStart(e.target.checked)}/>开机自动启动</label>
       {!stopped && <p className="field-note">请先在实例卡片中停止实例，再注册或注销系统服务。</p>}
       <p className="field-note">注册后请保持软件和数据目录的位置。移动目录前先停止并注销服务。Nginx 全部版本只允许注册一个实例。</p>

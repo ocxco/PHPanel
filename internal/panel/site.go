@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -88,7 +89,7 @@ func prepareSite(state State, site Site) (Site, error) {
 	if err != nil || !info.IsDir() {
 		return Site{}, fmt.Errorf("网站目录不存在")
 	}
-	if strings.IndexFunc(nativePath(root), func(r rune) bool { return r > 127 }) >= 0 {
+	if runtime.GOOS == "windows" && strings.IndexFunc(nativePath(root), func(r rune) bool { return r > 127 }) >= 0 {
 		return Site{}, fmt.Errorf("Nginx Windows 发行包暂不支持此网站路径，请选择英文目录（可以包含空格）")
 	}
 	site.Root = root

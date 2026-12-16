@@ -79,8 +79,8 @@ func (m *Manager) InstallComposer(instanceID string) (string, error) {
 		return "", err
 	}
 	defer release()
-	if _, err = os.Stat(filepath.Join(filepath.Dir(p.Executable), "php.exe")); err != nil {
-		return "", fmt.Errorf("请先安装含 php.exe 的 PHP 版本")
+	if _, err = os.Stat(filepath.Join(filepath.Dir(p.Executable), phpCLIName())); err != nil {
+		return "", fmt.Errorf("请先安装含 PHP 命令程序的版本")
 	}
 	state := m.Snapshot()
 	for _, t := range state.Tasks {
@@ -207,7 +207,7 @@ func (m *Manager) runComposerDownload(ctx context.Context, key string) error {
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(checkCtx, filepath.Join(filepath.Dir(p.Executable), "php.exe"), "-n", cache, "--version", "--no-ansi")
+	cmd := exec.CommandContext(checkCtx, filepath.Join(filepath.Dir(p.Executable), phpCLIName()), "-n", cache, "--version", "--no-ansi")
 	cmd.Dir = filepath.Dir(p.Executable)
 	cmd.Env = phpEnvironment("", "")
 	cmd.WaitDelay = 2 * time.Second

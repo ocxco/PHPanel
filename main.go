@@ -8,7 +8,6 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
 //go:embed all:frontend/dist
@@ -50,7 +49,7 @@ func main() {
 	desktopSettings := readDesktopPreferences(root)
 	app.startHidden = desktopStartHidden(desktopSettings, resume != nil)
 	webviewProfile := resolveWebviewProfile(exe, root, os.Getenv("PHPANEL_WEBVIEW_PROFILE_DIR"))
-	err = wails.Run(&options.App{
+	appOptions := &options.App{
 		Title: "PHPanel · 本地开发环境", Width: 1280, Height: 840,
 		MinWidth: 1060, MinHeight: 680,
 		BackgroundColour: &options.RGBA{R: 246, G: 247, B: 245, A: 255},
@@ -60,8 +59,9 @@ func main() {
 		StartHidden:        app.startHidden,
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: desktopInstanceID(root), OnSecondInstanceLaunch: func(options.SecondInstanceData) { app.desktop.restore() }},
 		Bind:               []interface{}{app},
-		Windows:            &windows.Options{WebviewGpuIsDisabled: os.Getenv("PHPANEL_SOFTWARE_RENDERING") != "0", WebviewUserDataPath: webviewProfile},
-	})
+	}
+	configurePlatformOptions(appOptions, webviewProfile)
+	err = wails.Run(appOptions)
 	if err != nil {
 		log.Fatal(err)
 	}
